@@ -31,10 +31,11 @@
 
 - **`make test` output:**
   ```
-  Ran 25 tests in 0.018s
+  Ran 32 tests in 0.022s
   OK
   ```
-  (24 new regression tests + the shipped smoke test; see `tests/test_campaign_audit.py`.)
+  (31 regression tests + the shipped smoke test. Smoke uses the starter signature,
+  no `accounts=`.)
 
 - **`make verify` output:** (second list, live 2026-08-26)
   ```
@@ -121,16 +122,19 @@
   transcript.
 
 - **The claim in this submission you are least sure of, and how you checked it:** the "one customer or
-  two" cases (parent vs EMEA arm sharing a domain, e.g. Northwind Energy vs Northwind Energy EMEA). I
-  resolved them as two distinct targets because they have distinct `company_id`s. I checked by listing
-  every domain that maps to >1 distinct company_id: exactly 4 in the target list (northwind-energy,
-  sable-fitness, tessellate-capital, copperline-group). A reviewer could reasonably treat a parent and
-  its EMEA arm as one customer; I document the rule I used so the number is auditable either way.
+  two" cases. I listed every domain that maps to more than one non-empty `company_id`: exactly four
+  in the target list. Three are parent/EMEA (northwind-energy, sable-fitness, tessellate-capital).
+  The fourth is `copperline-group.example`: Copperline Group vs Copperline Energy, no EMEA suffix.
+  That one looks like a rename or a data-entry error, not a parent/child. I still treat all four as
+  two targets each because `company_id` is the identity and `domain` is deliberately unused. A
+  reviewer could merge Copperline, or merge the EMEA arms; the rule is in ISSUES so the number is
+  auditable either way. `segment` is also unused (target vs second list share only 7 values).
 
 - **Time you actually spent:** agent timestamps, local +0800 (see DECISIONS.md). Baseline 11:27.
   Six audit lanes dispatched 11:30:50 (finished 11:33:25 to 11:36:56). ROADMAP and ISSUES committed
   before any source change. Fix, harness, and tests followed. Packet reconciled 12:00. Polish
   12:15: `complete` earned against the upload, transcripts filed by agent, refusal shapes named.
+  12:32: coverage no longer gates on `complete`; starter signature restored.
 
 - **Anything a reviewer should know before opening the repository:**
   1. Git history is one thread: import starter, ROADMAP/ISSUES, implementation, then this write-up.
@@ -141,6 +145,10 @@
   3. `ReorderingLoader` is refused by the reader because a page mixed new and already-seen row ids.
      `SilentlyShortLoader` is returned but not marked complete. The check also fails it. Those are
      different shapes.
+  4. Coverage is a pure function of `(plan, accounts)`. `build_campaign_plan` without
+     `accounts=` still builds 209 / 836 with `complete` False; the check now returns True.
+     `make demo` / `make audit` still pass `accounts=` so the printed `complete` flag is
+     earned against the upload. Silent short stays False / False.
 
 ## Benchmark (measured on this machine, real runtimes)
 

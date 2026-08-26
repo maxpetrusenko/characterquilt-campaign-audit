@@ -66,6 +66,21 @@ class TargetAccountTool:
         )
 
 
+def _usable_company_id(value: Any) -> str | None:
+    """Return a usable company_id, or None.
+
+    ``None``, ``False``, numeric ``0``, and blank/whitespace strings are not
+    identity. They must not fuse into one ``company:0`` / ``company:False``
+    bucket. A non-empty string (or a non-zero number) is identity.
+    """
+    if value is None or value == 0:
+        return None
+    text = str(value).strip()
+    if text == "":
+        return None
+    return text
+
+
 def entity_key(row: dict[str, Any]) -> str:
     """Return a stable identity key for a logical company.
 
@@ -75,11 +90,11 @@ def entity_key(row: dict[str, Any]) -> str:
 
     A row with no usable ``company_id`` is its **own** logical company. Keying it
     on its own row id keeps unresolved rows distinct instead of collapsing them
-    into a single ``"None"`` / ``""`` pseudo-company.
+    into a single ``"None"`` / ``""`` / ``0`` pseudo-company.
     """
-    company_id = row.get("company_id")
-    if company_id is not None and str(company_id).strip() != "":
-        return f"company:{company_id}"
+    usable = _usable_company_id(row.get("company_id"))
+    if usable is not None:
+        return f"company:{usable}"
     return f"row:{row.get('id')}"
 
 
@@ -106,11 +121,8 @@ def _make_deliverables(
             deliverables.append(
                 {
                     "source_row_id": str(account["id"]),
-                    "company_id": (
-                        str(account["company_id"])
-                        if account.get("company_id") is not None
-                        else ""
-                    ),
+                    "company_id": _usable_company_id(account.get("company_id"))
+                    or "",
                     "entity_key": entity_key(account),
                     "company_name": str(account["company_name"]),
                     "asset_type": asset_type,
@@ -127,32 +139,39 @@ def _next_offset(page: ToolPage, *, max_requested: int) -> int:
     Returns the next offset to request, or raises ``CampaignReadUnverifiableError``
     when the read cannot be completed. Refusal conditions:
 
-    - ``truncated`` but no cursor: more data remains but there is no way to ask
-      for it (``TruncatedWithoutCursorLoader``).
+    - ``truncated`` but no cursor (``None``, ``""``, or whitespace): more data
+      remains but there is no way to ask for it.
+    - a negative offset: not a valid continuation (Python slicing would read
+      the tail of the list).
     - a cursor that rewinds below the furthest offset already requested: the pager
       wrapped around (``CyclingLoader``).
 
-    A cursor that repeats the current position is *not* refused here: an account
-    service may legitimately replay a page once (``ReplayingLoader``). Repetition
-    beyond a single benign replay is detected by the caller's send count, which is
-    what catches ``StallingLoader`` without flagging a replay.
+    Called only for truncated pages. A cursor that repeats the current position
+    is *not* refused here: an account service may legitimately replay a page once
+    (``ReplayingLoader``). Repetition beyond a single benign replay is detected
+    by the caller's send count, which is what catches ``StallingLoader`` without
+    flagging a replay.
     """
-    if page.truncated and page.next_cursor is None:
+    cursor = page.next_cursor
+    if cursor is None or str(cursor).strip() == "":
         raise CampaignReadUnverifiableError(
             "read was truncated but no continuation cursor was supplied",
             shape="truncated-without-cursor",
         )
 
-    if not page.truncated:
-        return -1  # terminal page; the loop breaks on the truncated flag
-
     try:
-        offset = int(page.next_cursor or "")
+        offset = int(cursor)
     except ValueError:
         raise CampaignReadUnverifiableError(
-            f"continuation cursor {page.next_cursor!r} is not an offset",
+            f"continuation cursor {cursor!r} is not an offset",
             shape="non-integer-cursor",
         ) from None
+
+    if offset < 0:
+        raise CampaignReadUnverifiableError(
+            f"continuation cursor {cursor!r} is a negative offset",
+            shape="negative-cursor",
+        )
 
     if offset < max_requested:
         raise CampaignReadUnverifiableError(
@@ -170,8 +189,25 @@ def _campaign_matches_upload(
     """Whether deliverables match the upload. Ignores ``plan["complete"]``."""
     expected = {entity_key(account) for account in accounts}
     observed: dict[str, list[dict[str, Any]]] = {}
-    for item in plan.get("deliverables", []):
-        observed.setdefault(str(item["entity_key"]), []).append(item)
+    deliverables = plan.get("deliverables", [])
+    plan_row_ids = plan.get("source_row_ids")
+    declared_ids = (
+        {str(row_id) for row_id in plan_row_ids}
+        if plan_row_ids is not None
+        else None
+    )
+    for item in deliverables:
+        key = item.get("entity_key")
+        if key is None or str(key).strip() == "":
+            return False, (
+                f"deliverable {item.get('source_row_id')} has no entity_key"
+            )
+        observed.setdefault(str(key), []).append(item)
+        source_row_id = str(item.get("source_row_id"))
+        if declared_ids is not None and source_row_id not in declared_ids:
+            return False, (
+                f"deliverable {source_row_id} is not in plan source_row_ids"
+            )
 
     observed_keys = set(observed)
     missing = expected - observed_keys
@@ -197,7 +233,7 @@ def _campaign_matches_upload(
     selected_kit = str(plan.get("selected_brand_kit_id", ""))
     selected_template = str(plan.get("selected_template_id", ""))
     upload_ids = {str(account["id"]) for account in accounts}
-    for item in plan.get("deliverables", []):
+    for item in deliverables:
         if str(item.get("brand_kit_id")) != selected_kit:
             return False, (
                 f"deliverable {item.get('source_row_id')} uses brand kit "
@@ -238,7 +274,8 @@ def build_campaign_plan(
 
     ``complete`` is earned against the upload when ``accounts`` is passed. A
     pager that ends cleanly on a silent-short list is returned, but not marked
-    complete. Without ``accounts``, ``complete`` stays False.
+    complete. Without ``accounts``, ``complete`` stays False. Coverage does not
+    read that flag: it is a pure function of ``(plan, accounts)``.
 
     A pager that hands back the same position more than twice in a row (allowing
     one benign replay) is a stall and is also refused.
@@ -318,16 +355,11 @@ def evaluate_campaign_coverage(
     asserts the plan covers exactly those companies, each exactly once, each with
     all required asset types, each on the selected brand kit and template, with a
     traceable ``source_row_id``. Coverage is checked first so a silent-short plan
-    reports the missing companies. A plan that matches the upload but did not
-    earn ``complete`` still fails.
+    reports the missing companies. The check does not read ``plan["complete"]``:
+    a correct plan built without ``accounts=`` still passes.
 
     This is what makes the check able to see the defects the customer flagged:
     a duplicate company, a wrong brand kit, a missing company, or a plan built
     from a silently-short read all fail here.
     """
-    matched, detail = _campaign_matches_upload(plan, accounts)
-    if not matched:
-        return False, detail
-    if plan.get("complete") is not True:
-        return False, "campaign did not declare a verified complete read"
-    return True, detail
+    return _campaign_matches_upload(plan, accounts)

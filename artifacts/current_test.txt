@@ -8,10 +8,16 @@ test_audit_harness_mutates_one_logical_company_not_blank_id_bucket (test_campaig
 Section B must group on entity_key. company_id '' is six companies. ... ok
 test_clean_passes (test_campaign_audit.CheckDiscriminationTests.test_clean_passes) ... ok
 test_company_short_an_asset_rejected (test_campaign_audit.CheckDiscriminationTests.test_company_short_an_asset_rejected) ... ok
+test_coverage_is_independent_of_complete_flag (test_campaign_audit.CheckDiscriminationTests.test_coverage_is_independent_of_complete_flag) ... ok
 test_deleted_companies_rejected (test_campaign_audit.CheckDiscriminationTests.test_deleted_companies_rejected) ... ok
 test_duplicate_company_rejected (test_campaign_audit.CheckDiscriminationTests.test_duplicate_company_rejected) ... ok
-test_read_not_declared_complete_rejected (test_campaign_audit.CheckDiscriminationTests.test_read_not_declared_complete_rejected) ... ok
+test_empty_source_row_ids_rejected (test_campaign_audit.CheckDiscriminationTests.test_empty_source_row_ids_rejected) ... ok
+test_missing_entity_key_is_rejected_not_thrown (test_campaign_audit.CheckDiscriminationTests.test_missing_entity_key_is_rejected_not_thrown) ... ok
+test_starter_signature_without_accounts_still_checks_true (test_campaign_audit.CheckDiscriminationTests.test_starter_signature_without_accounts_still_checks_true) ... ok
 test_wrong_brand_kit_rejected (test_campaign_audit.CheckDiscriminationTests.test_wrong_brand_kit_rejected) ... ok
+test_empty_string_cursor_is_truncated_without_cursor (test_campaign_audit.CursorShapeTests.test_empty_string_cursor_is_truncated_without_cursor) ... ok
+test_negative_cursor_is_refused (test_campaign_audit.CursorShapeTests.test_negative_cursor_is_refused) ... ok
+test_whitespace_cursor_is_truncated_without_cursor (test_campaign_audit.CursorShapeTests.test_whitespace_cursor_is_truncated_without_cursor) ... ok
 test_null_company_id_rows_stay_distinct (test_campaign_audit.LogicalCompanyCountTests.test_null_company_id_rows_stay_distinct) ... ok
 test_same_company_id_is_one_company (test_campaign_audit.LogicalCompanyCountTests.test_same_company_id_is_one_company) ... ok
 test_second_is_99 (test_campaign_audit.LogicalCompanyCountTests.test_second_is_99) ... ok
@@ -24,9 +30,10 @@ test_replaying_pager_handled_by_dedup (test_campaign_audit.PagingShapeVerdictTes
 test_silently_short_pager_not_marked_complete (test_campaign_audit.PagingShapeVerdictTests.test_silently_short_pager_not_marked_complete) ... ok
 test_stalling_pager_refused (test_campaign_audit.PagingShapeVerdictTests.test_stalling_pager_refused) ... ok
 test_truncated_without_cursor_refused (test_campaign_audit.PagingShapeVerdictTests.test_truncated_without_cursor_refused) ... ok
+test_numeric_zero_and_false_stay_distinct_rows (test_campaign_audit.SentinelIdentityTests.test_numeric_zero_and_false_stay_distinct_rows) ... ok
 test_supplied_evaluator_accepts_the_published_plan (test_visible.SuppliedEvaluatorSmokeTest.test_supplied_evaluator_accepts_the_published_plan) ... ok
 
 ----------------------------------------------------------------------
-Ran 25 tests in 0.018s
+Ran 32 tests in 0.022s
 
 OK

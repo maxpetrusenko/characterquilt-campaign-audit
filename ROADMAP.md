@@ -32,7 +32,7 @@ Web (2026): CharacterQuilt sells brand-governed campaign agents. Cursor paginati
 
 - A non-empty `company_id` is the company. Same id, different names (`Inc`, casing) is one company.
 - `None` or blank `company_id` is unresolved. Each such **row** is its own company, keyed by source `id`. Do not `str(None)` them together.
-- Domain is not identity: some duplicate ids have different domains; some domains map to two ids. Do not merge EMEA vs parent on name.
+- Domain is not identity: every row has `domain`; the key ignores it on purpose. Four domains map to two ids. Three are parent/EMEA. The fourth is `copperline-group.example` (Copperline Group vs Copperline Energy), not an EMEA suffix. Do not merge on name or domain.
 - Dedup is global, across pages, by that key.
 - Unresolved rows still get the four assets. They have names and domains. The request said every company. Flag them as unresolved in the plan so a human can review.
 
@@ -135,10 +135,14 @@ git show --stat --oneline HEAD
 
 ## Out of scope
 
-- Merging companies that look similar but have different `company_id`s (EMEA vs parent, two-domain pairs). Report them; do not guess.
+- Merging companies that look similar but have different `company_id`s. Report them; do not guess. Four domain-twin pairs: three parent/EMEA, plus Copperline Group vs Copperline Energy on `copperline-group.example` (not EMEA). Domain is deliberately not identity.
+- Using `segment` as identity or as a fixture special case. Target vs second list share only 7 segments; target has singleton `education` / `real_estate`. The next list will not look like this one.
+- Why 9 of 223 rows carry a stale `saved_brand_kit_id`. Account-service data governance. The reader ignores the field.
 - Editing `src/sources.py` loaders. They are incidents to cope with.
-- Trace `t-4c08` image timeout / cache warning. Not the customer complaint.
+- Trace `t-4c08` image timeout / cache warning. Deliverables are generated assets; Brand Kit fidelity is also the generation pipeline, upstream of the plan. Not the customer complaint this reader owns.
 - Detecting a silent short from paging metadata alone. Residual risk; the coverage check is the mitigation.
+- Reader notes still open: vacuous empty upload (0==0); `TargetAccountTool(cursor="")` is offset 0; dual `PAGE_BUDGET`; `entity_key` assumes every row has an id; `_timeboxed` daemon leak after 20s; hardcoded `CHECK_NAMES`.
+- Not bugs (re-checked): page-mixing detector has no false positive on honest/replay; replay allows one extra page then refuses a stall; `logical_company_count` stays in lockstep with `rows`.
 
 ## Risks and uncertainties
 

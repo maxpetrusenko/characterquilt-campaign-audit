@@ -8,10 +8,12 @@ import sources
 from repair_lab import (
     CampaignReadUnverifiableError,
     TargetAccountTool,
+    ToolPage,
     build_campaign_plan,
     entity_key,
     evaluate_campaign_coverage,
     logical_company_count,
+    _next_offset,
 )
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -62,6 +64,19 @@ class LogicalCompanyCountTests(unittest.TestCase):
         rows = [a for a in TARGET if a.get("company_id") == "company-alder-health"]
         self.assertEqual(len(rows), 2)
         self.assertEqual(len({entity_key(a) for a in rows}), 1)
+
+
+class SentinelIdentityTests(unittest.TestCase):
+    def test_numeric_zero_and_false_stay_distinct_rows(self) -> None:
+        rows = [
+            {"id": "a", "company_id": 0, "company_name": "A"},
+            {"id": "b", "company_id": False, "company_name": "B"},
+            {"id": "c", "company_id": None, "company_name": "C"},
+        ]
+        self.assertEqual(
+            {entity_key(row) for row in rows},
+            {"row:a", "row:b", "row:c"},
+        )
 
 
 class BuildAndCheckTests(unittest.TestCase):
@@ -175,11 +190,38 @@ class CheckDiscriminationTests(unittest.TestCase):
         )
         self.assertFalse(passed, detail)
 
-    def test_read_not_declared_complete_rejected(self) -> None:
+    def test_coverage_is_independent_of_complete_flag(self) -> None:
         passed, detail = evaluate_campaign_coverage(
             {**self.plan, "complete": False}, TARGET
         )
+        self.assertTrue(passed, detail)
+
+    def test_starter_signature_without_accounts_still_checks_true(self) -> None:
+        plan = build_campaign_plan(
+            TargetAccountTool(TARGET),
+            brand_kit_id=REQUEST["brand_kit"]["id"],
+            template_id=REQUEST["template"]["id"],
+        )
+        self.assertFalse(plan["complete"])
+        self.assertEqual(plan["logical_company_count"], 209)
+        passed, detail = evaluate_campaign_coverage(plan, TARGET)
+        self.assertTrue(passed, detail)
+
+    def test_missing_entity_key_is_rejected_not_thrown(self) -> None:
+        damaged = [dict(item) for item in self.deliv]
+        del damaged[0]["entity_key"]
+        passed, detail = evaluate_campaign_coverage(
+            {**self.plan, "deliverables": damaged}, TARGET
+        )
         self.assertFalse(passed, detail)
+        self.assertIn("entity_key", detail)
+
+    def test_empty_source_row_ids_rejected(self) -> None:
+        passed, detail = evaluate_campaign_coverage(
+            {**self.plan, "source_row_ids": []}, TARGET
+        )
+        self.assertFalse(passed, detail)
+        self.assertIn("source_row_ids", detail)
 
     def test_audit_harness_mutates_one_logical_company_not_blank_id_bucket(self) -> None:
         """Section B must group on entity_key. company_id '' is six companies."""
@@ -255,6 +297,26 @@ class PagingShapeVerdictTests(unittest.TestCase):
         # publish a number that cannot be trusted.
         with self.assertRaises(CampaignReadUnverifiableError):
             _plan(TARGET, sources.ReorderingLoader)
+
+
+class CursorShapeTests(unittest.TestCase):
+    def test_empty_string_cursor_is_truncated_without_cursor(self) -> None:
+        page = ToolPage(rows=TARGET[:2], next_cursor="", truncated=True)
+        with self.assertRaises(CampaignReadUnverifiableError) as raised:
+            _next_offset(page, max_requested=0)
+        self.assertEqual(raised.exception.shape, "truncated-without-cursor")
+
+    def test_whitespace_cursor_is_truncated_without_cursor(self) -> None:
+        page = ToolPage(rows=TARGET[:2], next_cursor="  ", truncated=True)
+        with self.assertRaises(CampaignReadUnverifiableError) as raised:
+            _next_offset(page, max_requested=0)
+        self.assertEqual(raised.exception.shape, "truncated-without-cursor")
+
+    def test_negative_cursor_is_refused(self) -> None:
+        page = ToolPage(rows=TARGET[:2], next_cursor="-5", truncated=True)
+        with self.assertRaises(CampaignReadUnverifiableError) as raised:
+            _next_offset(page, max_requested=0)
+        self.assertEqual(raised.exception.shape, "negative-cursor")
 
 
 if __name__ == "__main__":

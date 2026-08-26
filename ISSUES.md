@@ -100,12 +100,12 @@ A campaign is COMPLETE for an uploaded list iff all six hold:
   logical company regardless of name casing or "Inc" suffix.
 - A row with no/empty `company_id` is its **own** entity, keyed by its own row id. It is
   never merged with anything else. (6 target rows -> 6 companies; 2 second-list rows -> 2.)
-- Distinct `company_id`s stay distinct even when they share a domain (Northwind Energy vs
-  Northwind Energy EMEA; Sable Fitness vs Sable Fitness EMEA; Tessellate Capital vs
-  Tessellate Capital EMEA; Copperline Group vs Copperline Energy). The upload's `company_id`
-  is the contract, so a parent and its EMEA arm are two targets. This is the genuine
-  one-or-two ambiguity; we resolve it in favour of distinct accounts rather than inventing a
-  merge the data does not support.
+- Distinct `company_id`s stay distinct even when they share a domain. `domain` is present
+  on every row and is **deliberately not identity**. Four target domains map to two
+  non-empty ids: three are parent/EMEA (Northwind Energy, Sable Fitness, Tessellate
+  Capital). The fourth is `copperline-group.example` (Copperline Group vs Copperline
+  Energy), which is not an EMEA suffix. That pair looks like a rename or a data-entry
+  error. The rule still treats them as two customers. Do not invent a merge.
 
 **Result:**
 
@@ -147,3 +147,75 @@ above.
 - Stall / cycle / truncated-without-cursor / reorder: refuse with a named shape
 - Silent short: returned, `complete` False, coverage check False
 - `make audit` section B: 41 deleted = 41 missing
+- Coverage is a pure function of `(plan, accounts)`. Starter signature without
+  `accounts=` still checks True on 209 / 836. `test_visible.py` restored to that
+  call path.
+- Empty / whitespace continuation cursor is `truncated-without-cursor`. Negative
+  offset is `negative-cursor`. Missing `entity_key` returns False. `company_id`
+  `0` / `False` are not identity. Deliverables must appear in `source_row_ids`.
+
+## Out of scope (post-ship review)
+
+Review of the fixtures and shipped reader. Data notes are not a fix. Do not
+special-case fixture values; `second_list.json` is a different shape on purpose.
+
+### Data
+
+- **Domain is not identity.** See the identity rule above. The four domain-twin pairs are
+  not the same shape. A reviewer probing one-or-two will land on Copperline Group vs
+  Copperline Energy, not only on the EMEA arms.
+- **`segment` is unused.** Target singletons: `education` 1, `real_estate` 1 (everything
+  else 12-30). Vocabulary is inconsistent (`real_estate` vs `financial services`). The two
+  lists share only 7 segments. Target-only: construction, financial services, fitness,
+  software, transportation. Second-only: fintech, hospitality, media. The next list will
+  not look like this one.
+- **Stale saved kit/template.** 9 of 223 target rows carry `brand-kit-2019-legacy` /
+  `template-legacy-blast`. None on the second list. The reader ignores them. Why nine
+  accounts carry a stale override is account-service data governance, not this reader.
+
+### Code (note only)
+
+Resolved 12:32 (was the post-ship zero-day plus cousins):
+
+- Coverage no longer gates on `plan["complete"]`. Starter
+  `build_campaign_plan(tool, brand_kit_id, template_id)` then
+  `evaluate_campaign_coverage(plan, accounts)` returns True for a correct 209 /
+  836 plan. `complete` is still earned against the upload when `accounts=` is
+  passed (silent short stays False). `tests/test_visible.py` uses the starter
+  signature again.
+- Empty-string and whitespace continuation cursors are `truncated-without-cursor`.
+- Missing `entity_key` returns False, it does not KeyError.
+- `company_id` `0` and `False` are unresolved rows, not `company:0`.
+- Deliverable `source_row_id` must be in `plan["source_row_ids"]` when that key
+  is present.
+- Negative continuation is `negative-cursor`. Unreachable `_next_offset` `-1`
+  branch removed.
+
+Still out of scope:
+
+- `TargetAccountTool.load_page(cursor="")` still treats `""` as offset 0
+  (`int(cursor or "0")`). The reader does not emit a blank cursor.
+- Empty upload `accounts=[]` is complete True, "all 0 logical companies…". 0==0.
+  Empty kit fields on both sides also check True.
+- Dual `PAGE_BUDGET` (both fire on the 401st call; built-in loaders raise first).
+- `entity_key` assumes every row has an `id`.
+- `audit.py` `_timeboxed` daemon leak after 20s; hardcoded `CHECK_NAMES`.
+- `audit.py` `_describe` still uses `.get("entity_key")` (missing keys fuse in
+  the printed table only; the check now rejects them).
+- String `"None"` is `company:None`, distinct from a missing id.
+
+### Checked, not a bug
+
+- Page-mixing `unstable-ordering`: no false positive on honest or replay
+  loaders. Catches `ReorderingLoader` when a page mixes seen and new row ids.
+  Refuses before publishing.
+- Replay allowance `requested_offsets[offset] > 2`: each offset may appear
+  twice; a third is a stall.
+- `logical_company_count == len(rows)`: `seen` and `rows` stay in lockstep.
+
+### Traces
+
+- `failure-traces.jsonl` `t-4c08` (image_search timeout, template_cache cold start) is
+  already out of scope. Framing: deliverables are generated assets, so "creative not in
+  the brand we picked" is also the generation pipeline honoring the kit, upstream of the
+  plan. Not a reader fix.

@@ -7,15 +7,21 @@
   - ROADMAP and ISSUES committed as their own commit before any `src/` or `tests/` change.
   - Then the implementation, harness, tests, and this write-up. Packet reconciled 12:00 so git
     history is one thread. 12:15 polish: `complete` earned against the upload, transcripts filed
-    by agent, `make audit` prints named refusal shapes.
+    by agent, `make audit` prints named refusal shapes. 12:18: post-ship review notes filed as
+    out of scope (Copperline vs EMEA, domain unused, segments, reader one-liners). 12:28:
+    second review: starter call path vs `complete` gate, plus cousins, filed as notes not
+    fixes. 12:32: resolved that gate and the same-family cursor / sentinel / KeyError /
+    source_row_ids residuals. Coverage is a pure function of `(plan, accounts)`.
 
 - **How many logical companies this upload represents, and why that number and not a neighbour:**
   `target_accounts.json` = **209**. `second_list.json` = **99**.
   Identity rule: a non-empty `company_id` is the authoritative key (rows sharing it are one
   account regardless of name casing / "Inc" suffix); a row with no `company_id` is its own
   entity keyed by its row id (never merged, so 6 target rows -> 6 companies and 2 second rows ->
-  2 companies); distinct `company_id`s stay distinct even when they share a domain (a parent and
-  its EMEA arm are two targets).
+  2 companies); distinct `company_id`s stay distinct even when they share a domain. `domain` is
+  present on every row and is deliberately not identity. Three of the four domain-twin pairs
+  are parent/EMEA. The fourth is Copperline Group vs Copperline Energy on
+  `copperline-group.example` (not an EMEA suffix). All four stay two targets each.
   Target: 203 distinct non-empty company_ids + 6 company-id-less rows = **209** (223 raw rows).
   Second: 97 distinct non-empty company_ids + 2 company-id-less rows ("Unresolved Import A/B") = **99**.
   Neighbouring numbers that are wrong: 223 (raw rows, ignores dupes + nulls), 204 (naive
@@ -84,21 +90,30 @@
   Before: `plan source_row_ids: 214 / company_id =='None': 24 / companies with >4 deliverables: 6 /
   brand kits used: {'brand-kit-meridian-2026': 820, 'brand-kit-2019-legacy': 36} /
   shipped check: (True, "all 214 campaigned rows have the requested asset types")`.
-  After (same list): `logical_company_count: 209 / deliverables: 836 / deliverables with legacy kit: 0 /
-  shipped check: (True, "all 209 logical companies covered exactly once, all 4 asset types on the
-  selected kit and template")`. The full after output is in `artifacts/after_demo.txt`.
+  After (same list): `logical_company_count: 209 / deliverables: 836 / deliverables with
+  legacy kit: 0 / shipped check: (True, "all 209 logical companies covered exactly once,
+  all 4 asset types on the selected kit and template")`. The snippet is the starter
+  signature (no `accounts=`). Coverage is a pure function of `(plan, accounts)`, so that
+  call now checks True even though `complete` stays False until `accounts=` is passed.
+  Live `make demo` (which does pass `accounts=`) is `artifacts/after_demo.txt`.
 
 - **What you chose not to fix:** I did not rewrite the pagination loaders in `src/sources.py` (they
   are a faithful record of real incidents; the point is that the consumer copes or refuses, not that
   we "repair" the source). I did not reintroduce per-account kit/template overrides (the selected
-  kit is the contract). I did not add a real model/UI/DB (out of scope, same as starter).
+  kit is the contract). I did not add a real model/UI/DB (out of scope, same as starter). I did not
+  merge on `domain` or `segment` (see ISSUES "Out of scope"). I did not treat the nine sparse
+  `saved_brand_kit_id` rows as a reader bug: that is account-service data governance. I left
+  the dual page budget, `row:{id}` assuming an id exists, `_timeboxed` daemon leak on a 20s
+  hang, hardcoded `CHECK_NAMES`, vacuous empty upload (0==0), and
+  `TargetAccountTool(cursor="")` treating blank as offset 0. See ISSUES "Still out of scope".
 
-- **What you are still unsure about:** (1) The "one customer or two" cases (parent vs EMEA arm on a
-  shared domain) are genuinely ambiguous; I resolved them in favour of distinct accounts (two
-  targets) because the upload's `company_id` is the only authoritative identity and merging on a
-  shared domain would fuse distinct accounts. A reviewer might reasonably argue the opposite for
-  those four domain-twin pairs; I treat them as two each. (2) Timing data is my own estimate from the
-  agent session, not a wall-clock stopwatch.
+- **What you are still unsure about:** (1) The "one customer or two" cases. Three pairs are
+  parent vs EMEA arm on a shared domain. The fourth is Copperline Group vs Copperline Energy on
+  `copperline-group.example`, which is not an EMEA suffix and looks like a rename or a
+  data-entry error. I resolved all four as two targets because `company_id` is the only
+  authoritative identity. Merging on domain would also fuse the three clean EMEA pairs. A
+  reviewer might argue Copperline is one customer; the number is auditable either way.
+  (2) Timing data is my own estimate from the agent session, not a wall-clock stopwatch.
 
 - **Post-ship harness fix:** `_damaged_copies` in `audit.py` still grouped on `company_id` after the
   planner used `entity_key`. Blank ids share deliverable `company_id ""`, so one mutation hit every
