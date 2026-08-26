@@ -28,6 +28,19 @@ class AccountPageLoader(Protocol):
     ) -> ToolPage: ...
 
 
+class CampaignReadUnverifiableError(RuntimeError):
+    """Raised when the uploaded list cannot be read completely or verifiably.
+
+    This is a deliberate refusal to publish a result rather than a number that
+    looks plausible but cannot be trusted. ``shape`` names the paging behaviour
+    that made the read unverifiable (e.g. "non-advancing cursor").
+    """
+
+    def __init__(self, message: str, *, shape: str | None = None) -> None:
+        super().__init__(message)
+        self.shape = shape
+
+
 class TargetAccountTool:
     """Deterministic stand-in for the paginated uploaded-account service."""
 
@@ -53,21 +66,26 @@ class TargetAccountTool:
         )
 
 
-def _collapse_page(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Collapse rows that name the same company.
+def entity_key(row: dict[str, Any]) -> str:
+    """Return a stable identity key for a logical company.
 
-    The uploaded list can name a company more than once, so the page is
-    reduced to one row per company before anything downstream sees it.
+    The uploaded list's ``company_id`` is the authoritative identity when it is
+    present and non-empty: rows that share it are the same account no matter how
+    the name is cased or whether it carries an "Inc" suffix.
+
+    A row with no usable ``company_id`` is its **own** logical company. Keying it
+    on its own row id keeps unresolved rows distinct instead of collapsing them
+    into a single ``"None"`` / ``""`` pseudo-company.
     """
-    kept: list[dict[str, Any]] = []
-    seen: set[str] = set()
-    for row in rows:
-        company_id = str(row["company_id"])
-        if company_id in seen:
-            continue
-        seen.add(company_id)
-        kept.append(row)
-    return kept
+    company_id = row.get("company_id")
+    if company_id is not None and str(company_id).strip() != "":
+        return f"company:{company_id}"
+    return f"row:{row.get('id')}"
+
+
+def logical_company_count(accounts: list[dict[str, Any]]) -> int:
+    """How many logical companies an uploaded list represents."""
+    return len({entity_key(account) for account in accounts})
 
 
 def _make_deliverables(
@@ -76,26 +94,73 @@ def _make_deliverables(
     brand_kit_id: str,
     template_id: str,
 ) -> list[dict[str, str]]:
+    """Build the deliverable set for the selected kit/template.
+
+    The request's selected brand kit and template are the contract. Stale
+    per-account ``saved_brand_kit_id`` / ``saved_template_id`` are deliberately
+    ignored so every deliverable uses the brand the customer actually picked.
+    """
     deliverables: list[dict[str, str]] = []
     for account in accounts:
-        effective_brand_kit = str(
-            account.get("saved_brand_kit_id", brand_kit_id)
-        )
-        effective_template = str(
-            account.get("saved_template_id", template_id)
-        )
         for asset_type in REQUIRED_ASSET_TYPES:
             deliverables.append(
                 {
                     "source_row_id": str(account["id"]),
-                    "company_id": str(account["company_id"]),
+                    "company_id": (
+                        str(account["company_id"])
+                        if account.get("company_id") is not None
+                        else ""
+                    ),
+                    "entity_key": entity_key(account),
                     "company_name": str(account["company_name"]),
                     "asset_type": asset_type,
-                    "brand_kit_id": effective_brand_kit,
-                    "template_id": effective_template,
+                    "brand_kit_id": str(brand_kit_id),
+                    "template_id": str(template_id),
                 }
             )
     return deliverables
+
+
+def _next_offset(page: ToolPage, *, max_requested: int) -> int:
+    """Extract and validate the continuation cursor for the next page.
+
+    Returns the next offset to request, or raises ``CampaignReadUnverifiableError``
+    when the read cannot be completed. Refusal conditions:
+
+    - ``truncated`` but no cursor: more data remains but there is no way to ask
+      for it (``TruncatedWithoutCursorLoader``).
+    - a cursor that rewinds below the furthest offset already requested: the pager
+      wrapped around (``CyclingLoader``).
+
+    A cursor that repeats the current position is *not* refused here: an account
+    service may legitimately replay a page once (``ReplayingLoader``). Repetition
+    beyond a single benign replay is detected by the caller's send count, which is
+    what catches ``StallingLoader`` without flagging a replay.
+    """
+    if page.truncated and page.next_cursor is None:
+        raise CampaignReadUnverifiableError(
+            "read was truncated but no continuation cursor was supplied",
+            shape="truncated-without-cursor",
+        )
+
+    if not page.truncated:
+        return -1  # terminal page; the loop breaks on the truncated flag
+
+    try:
+        offset = int(page.next_cursor or "")
+    except ValueError:
+        raise CampaignReadUnverifiableError(
+            f"continuation cursor {page.next_cursor!r} is not an offset",
+            shape="non-integer-cursor",
+        ) from None
+
+    if offset < max_requested:
+        raise CampaignReadUnverifiableError(
+            f"continuation cursor moved backwards from {max_requested} to {offset}",
+            shape="rewinding-cursor",
+        )
+
+    return offset
 
 
 def build_campaign_plan(
@@ -105,14 +170,63 @@ def build_campaign_plan(
     template_id: str,
     page_size: int = 25,
 ) -> dict[str, Any]:
+    """Read the uploaded list and build a campaign plan.
+
+    Deduplicates across the whole read on ``entity_key`` so the result is
+    page_size-invariant and the company-id-less rows stay distinct. Terminates
+    with a verified read, or raises ``CampaignReadUnverifiableError`` because the
+    list cannot be read completely. It never returns a number for a read it
+    cannot verify.
+
+    A pager that hands back the same position more than twice in a row (allowing
+    one benign replay) is a stall and is also refused.
+    """
     rows: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    seen_row_ids: set[str] = set()
     cursor: str | None = None
+    max_requested = -1
+    requested_offsets: dict[int, int] = {}
+    pages_read = 0
     while True:
         page = tool.load_page(cursor=cursor, page_size=page_size)
-        rows.extend(_collapse_page(page.rows))
+        pages_read += 1
+        if pages_read > 400:
+            raise CampaignReadUnverifiableError(
+                "page budget exhausted while reading the uploaded list",
+                shape="page-budget",
+            )
+
+        page_ids = [str(row["id"]) for row in page.rows]
+        new_ids = [row_id for row_id in page_ids if row_id not in seen_row_ids]
+        repeated_ids = [row_id for row_id in page_ids if row_id in seen_row_ids]
+        if new_ids and repeated_ids:
+            raise CampaignReadUnverifiableError(
+                "page mixed new source rows with rows already seen; snapshot moved",
+                shape="unstable-ordering",
+            )
+
+        for row in page.rows:
+            seen_row_ids.add(str(row["id"]))
+            key = entity_key(row)
+            if key not in seen:
+                seen.add(key)
+                rows.append(row)
+
         if not page.truncated:
             break
-        cursor = page.next_cursor
+
+        max_requested = _next_offset(page, max_requested=max_requested)
+        cursor = str(max_requested)
+
+        requested_offsets[max_requested] = (
+            requested_offsets.get(max_requested, 0) + 1
+        )
+        if requested_offsets[max_requested] > 2:
+            raise CampaignReadUnverifiableError(
+                f"continuation cursor did not advance (stuck at {max_requested})",
+                shape="non-advancing-cursor",
+            )
 
     return {
         "source_row_ids": [str(row["id"]) for row in rows],
@@ -122,6 +236,9 @@ def build_campaign_plan(
             template_id=template_id,
         ),
         "complete": True,
+        "logical_company_count": len(rows),
+        "selected_brand_kit_id": str(brand_kit_id),
+        "selected_template_id": str(template_id),
     }
 
 
@@ -129,19 +246,69 @@ def evaluate_campaign_coverage(
     plan: dict[str, Any],
     accounts: list[dict[str, Any]],
 ) -> tuple[bool, str]:
-    """The currently deployed check. The customer disputes its result."""
-    observed_rows = {str(value) for value in plan.get("source_row_ids", [])}
-    deliverables = plan.get("deliverables", [])
+    """Verify a plan against the uploaded list, not against itself.
 
-    for row_id in sorted(observed_rows):
-        observed_types = {
-            str(item.get("asset_type"))
-            for item in deliverables
-            if str(item.get("source_row_id")) == row_id
-        }
-        if observed_types != set(REQUIRED_ASSET_TYPES):
-            return False, f"source row {row_id} has the wrong asset set"
+    The check derives the logical-company set from the upload (ground truth) and
+    asserts the plan covers exactly those companies, each exactly once, each with
+    all required asset types, each on the selected brand kit and template, with a
+    traceable ``source_row_id``. It also requires the read to have been verified
+    (``complete`` is True, which the builder only sets on a clean read).
 
+    This is what makes the check able to see the defects the customer flagged:
+    a duplicate company, a wrong brand kit, a missing company, or a plan built
+    from a silently-short or reordered read all fail here.
+    """
     if plan.get("complete") is not True:
-        return False, "campaign did not declare completion"
-    return True, f"all {len(observed_rows)} campaigned rows have the requested asset types"
+        return False, "campaign did not declare a verified complete read"
+
+    expected = {entity_key(account) for account in accounts}
+    observed: dict[str, list[dict[str, Any]]] = {}
+    for item in plan.get("deliverables", []):
+        observed.setdefault(str(item["entity_key"]), []).append(item)
+
+    observed_keys = set(observed)
+
+    missing = expected - observed_keys
+    extra = observed_keys - expected
+    if missing or extra:
+        detail = f"coverage mismatch: {len(missing)} missing, {len(extra)} extra"
+        if missing:
+            detail += f" (e.g. {sorted(missing)[:3]})"
+        return False, detail
+
+    required = set(REQUIRED_ASSET_TYPES)
+    for key in sorted(expected):
+        items = observed[key]
+        types = {str(item.get("asset_type")) for item in items}
+        if types != required:
+            return False, f"company {key} has the wrong asset set ({sorted(types)})"
+        if len(items) != len(required):
+            return False, (
+                f"company {key} is campaigned {len(items)} times, "
+                f"expected {len(required)}"
+            )
+
+    selected_kit = str(plan.get("selected_brand_kit_id", ""))
+    selected_template = str(plan.get("selected_template_id", ""))
+    upload_ids = {str(account["id"]) for account in accounts}
+    for item in plan.get("deliverables", []):
+        if str(item.get("brand_kit_id")) != selected_kit:
+            return False, (
+                f"deliverable {item.get('source_row_id')} uses brand kit "
+                f"{item.get('brand_kit_id')} not the selected {selected_kit}"
+            )
+        if str(item.get("template_id")) != selected_template:
+            return False, (
+                f"deliverable {item.get('source_row_id')} uses template "
+                f"{item.get('template_id')} not the selected {selected_template}"
+            )
+        if str(item.get("source_row_id")) not in upload_ids:
+            return False, (
+                f"deliverable {item.get('source_row_id')} does not trace to an "
+                f"uploaded row"
+            )
+
+    return True, (
+        f"all {len(observed)} logical companies covered exactly once, all "
+        f"{len(required)} asset types on the selected kit and template"
+    )
