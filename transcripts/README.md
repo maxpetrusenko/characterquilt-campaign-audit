@@ -1,6 +1,8 @@
 # transcripts
 
-Raw session logs. Not tidied. No Codex session in this screen.
+Raw session logs. Not tidied, except Hermes JSONL `system_prompt` (operator config
+with host notes) omitted from the public packet. Session events are unmodified.
+No Codex session in this screen.
 
 | Folder | Who | Model / surface |
 | --- | --- | --- |

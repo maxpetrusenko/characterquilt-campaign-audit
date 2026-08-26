@@ -6,7 +6,9 @@
   `transcripts/00-email-assignment.md`. No Codex session.
 
 - **Is that the raw session log, or a summary written afterwards?** Per-lane logs are raw, untidied
-  append-only tool traces. The SUBMISSION/DECISIONS text is my write-up on top of that raw log.
+  append-only tool traces. Hermes JSONL files omit the operator system prompt (host
+  notes, not this screen). Session events are unmodified. The SUBMISSION/DECISIONS text
+  is my write-up on top of that raw log.
 
 - **`make demo` output:** (target list, live 2026-08-26)
   ```
