@@ -1,0 +1,32 @@
+PYTHONPATH=src python3 -m unittest discover -s tests -v
+test_brand_and_template_fidelity (test_campaign_audit.BuildAndCheckTests.test_brand_and_template_fidelity) ... ok
+test_every_deliverable_traces_to_an_uploaded_row (test_campaign_audit.BuildAndCheckTests.test_every_deliverable_traces_to_an_uploaded_row) ... ok
+test_no_company_campaigned_more_than_once (test_campaign_audit.BuildAndCheckTests.test_no_company_campaigned_more_than_once) ... ok
+test_second_plan_is_covered_and_complete (test_campaign_audit.BuildAndCheckTests.test_second_plan_is_covered_and_complete) ... ok
+test_target_plan_is_covered_and_complete (test_campaign_audit.BuildAndCheckTests.test_target_plan_is_covered_and_complete) ... ok
+test_audit_harness_mutates_one_logical_company_not_blank_id_bucket (test_campaign_audit.CheckDiscriminationTests.test_audit_harness_mutates_one_logical_company_not_blank_id_bucket)
+Section B must group on entity_key. company_id '' is six companies. ... ok
+test_clean_passes (test_campaign_audit.CheckDiscriminationTests.test_clean_passes) ... ok
+test_company_short_an_asset_rejected (test_campaign_audit.CheckDiscriminationTests.test_company_short_an_asset_rejected) ... ok
+test_deleted_companies_rejected (test_campaign_audit.CheckDiscriminationTests.test_deleted_companies_rejected) ... ok
+test_duplicate_company_rejected (test_campaign_audit.CheckDiscriminationTests.test_duplicate_company_rejected) ... ok
+test_read_not_declared_complete_rejected (test_campaign_audit.CheckDiscriminationTests.test_read_not_declared_complete_rejected) ... ok
+test_wrong_brand_kit_rejected (test_campaign_audit.CheckDiscriminationTests.test_wrong_brand_kit_rejected) ... ok
+test_null_company_id_rows_stay_distinct (test_campaign_audit.LogicalCompanyCountTests.test_null_company_id_rows_stay_distinct) ... ok
+test_same_company_id_is_one_company (test_campaign_audit.LogicalCompanyCountTests.test_same_company_id_is_one_company) ... ok
+test_second_is_99 (test_campaign_audit.LogicalCompanyCountTests.test_second_is_99) ... ok
+test_target_is_209 (test_campaign_audit.LogicalCompanyCountTests.test_target_is_209) ... ok
+test_target_answers_do_not_depend_on_page_size (test_campaign_audit.PageSizeInvarianceTests.test_target_answers_do_not_depend_on_page_size) ... ok
+test_cycling_pager_refused (test_campaign_audit.PagingShapeVerdictTests.test_cycling_pager_refused) ... ok
+test_normal_pager_handled (test_campaign_audit.PagingShapeVerdictTests.test_normal_pager_handled) ... ok
+test_reordering_pager_refused (test_campaign_audit.PagingShapeVerdictTests.test_reordering_pager_refused) ... ok
+test_replaying_pager_handled_by_dedup (test_campaign_audit.PagingShapeVerdictTests.test_replaying_pager_handled_by_dedup) ... ok
+test_silently_short_pager_rejected_by_check (test_campaign_audit.PagingShapeVerdictTests.test_silently_short_pager_rejected_by_check) ... ok
+test_stalling_pager_refused (test_campaign_audit.PagingShapeVerdictTests.test_stalling_pager_refused) ... ok
+test_truncated_without_cursor_refused (test_campaign_audit.PagingShapeVerdictTests.test_truncated_without_cursor_refused) ... ok
+test_supplied_evaluator_accepts_the_published_plan (test_visible.SuppliedEvaluatorSmokeTest.test_supplied_evaluator_accepts_the_published_plan) ... ok
+
+----------------------------------------------------------------------
+Ran 25 tests in 0.014s
+
+OK

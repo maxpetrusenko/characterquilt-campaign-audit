@@ -1,0 +1,30 @@
+PYTHONPATH=src python3 audit.py
+==============================================================================
+A. every paging shape in src/sources.py
+==============================================================================
+
+shape                         outcome      rows  logical  deliverables  complete   coverage check
+TargetAccountTool             returned      209      209           836      True             True
+ReplayingLoader               returned      209      209           836      True             True
+StallingLoader                raised    CampaignReadUnverifiableError: continuation cursor did n
+CyclingLoader                 raised    CampaignReadUnverifiableError: continuation cursor moved
+SilentlyShortLoader           returned      116      116           464      True            False
+TruncatedWithoutCursorLoader  raised    CampaignReadUnverifiableError: read was truncated but no
+ReorderingLoader              raised    CampaignReadUnverifiableError: page mixed new source row
+
+uploaded rows in the list: 223
+logical companies in the list: 209
+
+==============================================================================
+B. what the coverage check returns for a clean plan and four broken ones
+==============================================================================
+
+calling repair_lab.evaluate_campaign_coverage
+
+  clean plan, untouched            -> [true, "all 209 logical companies covered exactly once, all 4 asset types on the selected kit and template"]
+  41 companies deleted             -> [false, "coverage mismatch: 41 missing, 0 extra (e.g. ['company:company-alder-capital', 'company:company-alder-energy', 'company:company-alder-fitness
+  one company campaigned twice     -> [false, "company company:company-alder-capital is campaigned 8 times, expected 4"]
+  every brand kit wrong            -> [false, "deliverable row-1001 uses brand kit brand-kit-not-the-one-they-picked not the selected brand-kit-meridian-2026"]
+  one company short an asset       -> [false, "company row:row-2406 has the wrong asset set (['linkedin_ad_1', 'linkedin_ad_2', 'linkedin_ad_3'])"]
+
+This command reports. It does not grade, and it is not a test suite.

@@ -1,18 +1,159 @@
 # Submission
 
-- Transcript (file or link):
-- Is that the raw session log, or a summary written afterwards? We want the raw
-  log, dead ends included. A tidied narrative scores lower than a messy real one.
-- `make demo` output:
-- `make test` output:
-- `make verify` output:
-- `make audit` output:
-- How many companies this upload represents, and why that number:
-- Which paging shapes in `src/sources.py` you handle, which you refuse, and why
-  refusing is the right answer for those:
-- What your coverage check returns for each of the four damaged plans in
-  `make audit`, and what you changed to make it move:
-- The one thing you found yourself rather than took from the agent:
-- The claim in this submission you are least sure of, and how you checked it:
-- Time you actually spent:
-- Anything a reviewer should know before opening the repository:
+- **Transcript (file or link):** `transcripts/agents/` holds a raw log per audit-lane agent
+  (requirements/complete-definition, data/logical-count, pagination-shapes, coverage-check-defects,
+  tests, root-cause-vs-symptom). Each is the append-only live log of that lane (dead ends and all).
+  Email intake is `transcripts/00-email-assignment.md`.
+
+- **Is that the raw session log, or a summary written afterwards?** Per-lane logs are raw, untidied
+  append-only tool traces. The SUBMISSION/DECISIONS text is my write-up on top of that raw log.
+
+- **`make demo` output:** (target list, live 2026-08-26)
+  ```
+  list                          : fixtures/target_accounts.json
+  uploaded rows                 : 223
+  logical companies in list     : 209
+  brand kit selected on request : brand-kit-meridian-2026
+  template selected on request  : template-abm-q3
+
+                                    page_size=10    page_size=25   page_size=100
+  rows campaigned                            209             209             209
+  logical companies                          209             209             209
+  deliverables                               836             836             836
+  complete flag                             True            True            True
+
+  deliverables by brand kit (page_size=25):
+    brand-kit-meridian-2026             836
+
+  shipped check returned        : True
+  shipped check said            : all 209 logical companies covered exactly once, all 4 asset types on the selected kit and template
+  ```
+
+- **`make test` output:**
+  ```
+  Ran 25 tests in 0.016s
+  OK
+  ```
+  (24 new regression tests + the shipped smoke test; see `tests/test_campaign_audit.py`.)
+
+- **`make verify` output:** (second list, live 2026-08-26)
+  ```
+  list                          : fixtures/second_list.json
+  uploaded rows                 : 115
+  logical companies in list     : 99
+  brand kit selected on request : brand-kit-meridian-2026
+  template selected on request  : template-abm-q3
+
+                                    page_size=10    page_size=25   page_size=100
+  rows campaigned                             99              99              99
+  logical companies                           99              99              99
+  deliverables                               396             396             396
+  complete flag                             True            True            True
+
+  deliverables by brand kit (page_size=25):
+    brand-kit-meridian-2026             396
+
+  shipped check returned        : True
+  shipped check said            : all 99 logical companies covered exactly once, all 4 asset types on the selected kit and template
+  ```
+
+- **`make audit` output:** (live 2026-08-26, also `artifacts/final_audit.txt`)
+  ```
+  shape                         outcome      rows  logical  deliverables  complete   coverage check
+  TargetAccountTool             returned      209      209           836      True             True
+  ReplayingLoader               returned      209      209           836      True             True
+  StallingLoader                raised    CampaignReadUnverifiableError: continuation cursor did n
+  CyclingLoader                 raised    CampaignReadUnverifiableError: continuation cursor moved
+  SilentlyShortLoader           returned      116      116           464      True            False
+  TruncatedWithoutCursorLoader  raised    CampaignReadUnverifiableError: read was truncated but no
+  ReorderingLoader              raised    CampaignReadUnverifiableError: page mixed new source row
+
+  uploaded rows in the list: 223
+  logical companies in the list: 209
+
+  B. what the coverage check returns for a clean plan and four broken ones
+    clean plan, untouched            -> [true, "all 209 logical companies covered exactly once, all 4 asset types on the selected kit and template"]
+    41 companies deleted             -> [false, "coverage mismatch: 41 missing, 0 extra ..."]
+    one company campaigned twice     -> [false, "company company:company-alder-capital is campaigned 8 times, expected 4"]
+    every brand kit wrong            -> [false, "deliverable row-1001 uses brand kit brand-kit-not-the-one-they-picked not the selected brand-kit-meridian-2026"]
+    one company short an asset       -> [false, "company row:row-2406 has the wrong asset set (['linkedin_ad_1', 'linkedin_ad_2', 'linkedin_ad_3'])"]
+  ```
+
+- **How many companies this upload represents, and why that number:**
+  target list = **209**, second list = **99** (see DECISIONS.md for the identity rule and the
+  neighbourhood argument). The number is derived from the upload's `company_id` (authoritative when
+  non-empty) with company-id-less rows kept distinct, then deduped once across the whole read.
+
+- **Which paging shapes in `src/sources.py` you handle, which you refuse, and why refusing is the
+  right answer for those:**
+  - **Handle correctly:** `TargetAccountTool` (normal) and `ReplayingLoader` (serves each page twice;
+    a whole-read dedupe recovers the exact set, 209/836, check True).
+  - **Refuse (raise `CampaignReadUnverifiableError`):** `StallingLoader` (cursor never advances past
+    50, `non-advancing-cursor`), `CyclingLoader` (wraps to an earlier offset, `rewinding-cursor`),
+    `TruncatedWithoutCursorLoader` (says more data remains but supplies no cursor,
+    `truncated-without-cursor`), and `ReorderingLoader` (a page that mixes rows already seen with
+    brand-new rows, `unstable-ordering`). The page-mixing detector is not an id-order heuristic.
+    Honest paging never mixes a page that way. A scrambled-but-stable upload still works.
+    For these the honest answer is no result. Returning a number would certify a read that did not
+    finish or cannot be trusted (exactly the "rerun that never came back").
+  - **Reject via the check, not the reader:** `SilentlyShortLoader` (116/116, complete True, but the
+    read is silent-half). The reader cannot see this as wrong. It terminates cleanly with a monotonic
+    cursor and looks complete. The source-grounded check catches it against the upload (coverage
+    mismatch). This is the remaining "totals look ordinary while the read is wrong" case.
+
+- **What your coverage check returns for each of the four damaged plans in `make audit`, and what you
+  changed to make it move:** clean = True; 41 companies deleted = False ("41 missing"); one company
+  campaigned twice = False ("campaigned 8 times, expected 4"); every brand kit wrong = False ("brand
+  kit ... not the selected ..."); one company short an asset = False ("has the wrong asset set").
+  I changed the check from proving self-consistency (only that each listed source_row_id has the four
+  asset types) to being source-grounded: it derives the expected logical-company set from the
+  upload and asserts exact coverage, uniqueness, asset completeness, brand/template fidelity, and
+  traceability. That is what makes duplicates and a wrong kit visible. Section B originally grouped
+  damaged copies on `company_id`, so blank ids fused into one bucket and the labels lied (40 deleted
+  vs 45 missing). The harness now groups on `entity_key`, matching the check.
+
+- **The one thing you found yourself rather than took from the agent:** I wrote a small script that
+  inspected the raw fixture and found the 6 company-id-less rows are interleaved through the list
+  (indices 12/37/61/98/149/202), i.e. the upload's row-ids are not globally increasing. That kills
+  the tempting "id-order" unstable-ordering detector (it would wrongly refuse a correct but scrambled
+  upload) and led me to the page-mixing detector (a page that mixes already-seen and new rows) plus a
+  source-grounded check as the only reliable mechanisms. That step (run, not inferred) is in the
+  transcript.
+
+- **The claim in this submission you are least sure of, and how you checked it:** the "one customer or
+  two" cases (parent vs EMEA arm sharing a domain, e.g. Northwind Energy vs Northwind Energy EMEA). I
+  resolved them as two distinct targets because they have distinct `company_id`s. I checked by listing
+  every domain that maps to >1 distinct company_id: exactly 4 in the target list (northwind-energy,
+  sable-fitness, tessellate-capital, copperline-group). A reviewer could reasonably treat a parent and
+  its EMEA arm as one customer; I document the rule I used so the number is auditable either way.
+
+- **Time you actually spent:** agent timestamps, local +0800 (see DECISIONS.md). Baseline 11:27.
+  Six audit lanes dispatched 11:30:50 (finished 11:33:25 to 11:36:56). ROADMAP and ISSUES committed
+  before any source change. Fix, harness, and tests followed. Packet reconciled 12:00.
+
+- **Anything a reviewer should know before opening the repository:**
+  1. Git history is one thread: import starter, ROADMAP/ISSUES, implementation, then this write-up.
+     This HEAD is the submission. There is no "reset to another commit."
+  2. `make audit` is a reporting harness. It never goes green/red. It prints so you can decide. Read
+     section A (which shapes are handled / refused / rejected-by-check) and section B (the check now
+     distinguishes all four damaged plans).
+  3. `ReorderingLoader` is refused by the reader because a page mixed new and already-seen row ids.
+     `SilentlyShortLoader` still has to be caught by the check. Those are different shapes.
+
+## Benchmark (measured on this machine, real runtimes)
+
+Single-run `time.perf_counter()` against the real fixtures:
+
+| operation | list | page_size | build | check | result |
+|---|---|---|---|---|---|
+| build + check | target_accounts | 10 | 0.43ms | 0.26ms | 209 / 836 True |
+| build + check | target_accounts | 25 | 0.32ms | 0.23ms | 209 / 836 True |
+| build + check | target_accounts | 100 | 0.29ms | 0.25ms | 209 / 836 True |
+| build + check | second_list | 25 | 0.18ms | 0.13ms | 99 / 396 True |
+| dedupe-only (ReplayingLoader) | target | 25 | 0.40ms | 0.26ms | 209 / 836 True |
+| silently-short read (check rejects) | target | 25 | 0.17ms | 0.09ms | 116 / 464 False |
+| refuse: Stalling / Cycling / TruncatedWithoutCursor / Reordering | target | 25 | 0.01 to 0.07ms | n/a | raises (fail-closed) |
+
+Key: the result is page_size-invariant for the honest loader, refusal paths fail-closed in
+microseconds (never hang / hit the 400-page budget), and the `_timeboxed` 20s audit guard is
+never exercised because every shape resolves in well under a millisecond.

@@ -1,0 +1,18 @@
+PYTHONPATH=src python3 demo.py
+list                          : fixtures/target_accounts.json
+uploaded rows                 : 223
+logical companies in list     : 209
+brand kit selected on request : brand-kit-meridian-2026
+template selected on request  : template-abm-q3
+
+                                  page_size=10    page_size=25   page_size=100
+rows campaigned                            209             209             209
+logical companies                          209             209             209
+deliverables                               836             836             836
+complete flag                             True            True            True
+
+deliverables by brand kit (page_size=25):
+  brand-kit-meridian-2026             836
+
+shipped check returned        : True
+shipped check said            : all 209 logical companies covered exactly once, all 4 asset types on the selected kit and template

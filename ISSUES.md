@@ -135,3 +135,7 @@ above.
 - **F6** add regression tests covering the logical counts, page-size invariance, exact
   coverage, per-shape refuse/handle verdicts, and full check discrimination of the four
   damaged plans.
+- **F7** `_damaged_copies` still grouped on `company_id`. Blank ids share deliverable
+  `company_id ""`, so one mutation hit every unresolved row. Labels then disagreed with the
+  check (40 deleted vs 45 missing; one company twice vs eight copies of `row:row-2401` and the
+  other five blanks). Group section B on `entity_key`.
