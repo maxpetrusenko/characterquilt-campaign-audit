@@ -1,0 +1,19 @@
+=== make demo ===
+PYTHONPATH=src python3 demo.py
+list                          : fixtures/target_accounts.json
+uploaded rows                 : 223
+brand kit selected on request : brand-kit-meridian-2026
+template selected on request  : template-abm-q3
+
+                                  page_size=10    page_size=25   page_size=100
+rows campaigned                            214             214             211
+deliverables                               856             856             844
+distinct company_id in plan                204             204             204
+complete flag                             True            True            True
+
+deliverables by brand kit (page_size=25):
+  brand-kit-2019-legacy                36
+  brand-kit-meridian-2026             820
+
+shipped check returned        : True
+shipped check said            : all 214 campaigned rows have the requested asset types

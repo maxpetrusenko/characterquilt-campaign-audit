@@ -1,0 +1,8 @@
+=== make test ===
+PYTHONPATH=src python3 -m unittest discover -s tests -v
+test_supplied_evaluator_accepts_the_published_plan (test_visible.SuppliedEvaluatorSmokeTest.test_supplied_evaluator_accepts_the_published_plan) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.009s
+
+OK

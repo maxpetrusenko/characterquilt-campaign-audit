@@ -1,0 +1,30 @@
+=== make audit ===
+PYTHONPATH=src python3 audit.py
+==============================================================================
+A. every paging shape in src/sources.py
+==============================================================================
+
+shape                         outcome      rows  companies  deliverables  complete
+TargetAccountTool             returned      214        204           856      True
+ReplayingLoader               returned      428        204          1712      True
+StallingLoader                raised    RuntimeError: page budget exhausted
+CyclingLoader                 raised    RuntimeError: page budget exhausted
+SilentlyShortLoader           returned      116        113           464      True
+TruncatedWithoutCursorLoader  raised    RuntimeError: page budget exhausted
+ReorderingLoader              returned      213        161           852      True
+
+uploaded rows in the list: 223
+
+==============================================================================
+B. what the coverage check returns for a clean plan and four broken ones
+==============================================================================
+
+calling repair_lab.evaluate_campaign_coverage
+
+  clean plan, untouched            -> [true, "all 214 campaigned rows have the requested asset types"]
+  40 companies deleted             -> [false, "source row row-1004 has the wrong asset set"]
+  one company campaigned twice     -> [true, "all 214 campaigned rows have the requested asset types"]
+  every brand kit wrong            -> [true, "all 214 campaigned rows have the requested asset types"]
+  one company short an asset       -> [false, "source row row-1109 has the wrong asset set"]
+
+This command reports. It does not grade, and it is not a test suite.

@@ -1,0 +1,119 @@
+# skills.task.txt — CharacterQuilt campaign audit (01-campaign-audit-v4)
+# Created: 2026-08-26 by skill-router
+# Workspace: /Users/maxpetrusenko/Desktop/01-campaign-audit-v4
+# Alt copy: /Users/maxpetrusenko/Documents/Codex/2026-08-26/what/work/characterquilt/01-campaign-audit-v4
+
+## Task summary
+Technical screen: audit local CharacterQuilt stand-in for campaign completeness,
+pagination, coverage, and root causes. Email assignment intake → read-only multi-agent
+audit → ROADMAP.md + ISSUES.md (roadmap committed before source edits) → confirmed
+fixes + regression tests → full transcripts. Web search required. Multiple parallel threads.
+
+## Canonical repo
+Prefer Desktop path unless email/task points to Codex copy. Diff both if unsure.
+
+## Phase → agent → skills
+
+### Phase 0 — Intake (parallel)
+| Agent | Role | Skills to load |
+|-------|------|----------------|
+| brain-researcher | Prior decisions, CharacterQuilt context | gbrain/query |
+| composer-presearch | TASK.md, README, Makefile, fixtures, src/ | walking-skeleton (design-doc section only) |
+| orchestrator | Personal email task assignment | email-inbox-triage, productivity/google-workspace |
+| composer-researcher | Domain prior art (pagination traps, coverage checks) | web-search-stack, research-lane-execution |
+
+### Phase 1 — Read-only audit (parallel threads; save transcripts/)
+| Agent | Lane | Skills to load |
+|-------|------|----------------|
+| composer-presearch | Repo map, AGENTS.md (Desktop canonical), baseline `make demo/test/verify/audit` | github/codebase-inspection |
+| composer-architect | Requirements + "complete" definition from TASK.md + fixtures | walking-skeleton |
+| composer-implementer (read-only) | src/sources.py paging shapes, audit.py harness | gstack-investigate |
+| composer-implementer (read-only) | Coverage check behavior, damaged-plan matrix | policy-pipeline-testing |
+| composer-qa (read-only) | Test baseline, green-starter trap | gstack-qa-only (report-only mindset) |
+
+### Phase 2 — Plan gate (sequential; human steers ROADMAP)
+| Agent | Role | Skills to load |
+|-------|------|----------------|
+| fable-reviewer | ROADMAP.md + ISSUES.md scope, acceptance, cause vs symptom | gstack-autoplan (optional light), gstack-plan-eng-review |
+| orchestrator | Commit ROADMAP.md (+ ISSUES.md) before any src/tests edit | gstack-careful, gstack-freeze (docs-only until roadmap landed) |
+
+### Phase 3 — Implementation (confirmed fixes only)
+| Agent | Role | Skills to load |
+|-------|------|----------------|
+| composer-implementer | Root-cause fixes tied to customer complaint | gstack-investigate, policy-pipeline-testing |
+| composer-implementer | Pagination / refusal paths per sources.py | gstack-investigate |
+| composer-qa | Regression tests per defect | policy-pipeline-testing, walking-skeleton (smoke/regression section) |
+
+### Phase 4 — Proof + closeout
+| Agent | Role | Skills to load |
+|-------|------|----------------|
+| composer-qa | `make demo`, `make test`, `make verify`, `make audit` evidence | gstack-qa-only + policy-pipeline-testing |
+| fable-reviewer | Diff review: cause vs symptom, no fixture hardcoding | gstack-review |
+| composer-ship | DECISIONS.md, SUBMISSION.md, git history hygiene | gstack-ship (commit discipline only; no auto-PR unless asked) |
+| orchestrator | Transcript export per agent thread | coding-agent-delegation, gstack-context-save |
+
+## Skills manifest (load order)
+
+### Load now (orchestrator + first parallel wave)
+1. gbrain/query — ~/.hermes/skills/gbrain/query/SKILL.md
+2. email-inbox-triage — ~/.hermes/skills/email/email-inbox-triage/SKILL.md
+3. productivity/google-workspace — ~/.hermes/skills/productivity/google-workspace/SKILL.md
+4. web-search-stack — ~/.hermes/skills/software-development/web-search-stack/SKILL.md
+5. gstack-investigate — ~/.hermes/skills/gstack-investigate/SKILL.md
+6. walking-skeleton — ~/.hermes/skills/software-development/walking-skeleton/SKILL.md
+7. coding-agent-delegation — ~/.hermes/skills/coding-agent-delegation/SKILL.md
+
+### Load at audit threads
+8. github/codebase-inspection — ~/.hermes/skills/github/codebase-inspection/SKILL.md
+9. policy-pipeline-testing — ~/.hermes/skills/software-development/policy-pipeline-testing/SKILL.md
+10. research-lane-execution — ~/.hermes/skills/research-lane-execution/SKILL.md
+11. gstack-qa-only — ~/.hermes/skills/gstack-qa-only/SKILL.md
+
+### Load at plan gate
+12. gstack-plan-eng-review — ~/.hermes/skills/gstack-plan-eng-review/SKILL.md
+13. gstack-careful — ~/.hermes/skills/gstack-careful/SKILL.md
+14. gstack-freeze — ~/.hermes/skills/gstack-freeze/SKILL.md
+
+### Load at implement + proof
+15. gstack-review — ~/.hermes/skills/gstack-review/SKILL.md
+16. gstack-context-save — ~/.hermes/skills/gstack-context-save/SKILL.md
+17. gstack-ship — ~/.hermes/skills/gstack-ship/SKILL.md
+
+### Optional / lower priority
+- agent-repo-evaluation — ~/.hermes/skills/autonomous-ai-agents/agent-repo-evaluation/SKILL.md (OSS eval; partial fit)
+- gstack-autoplan — ~/.hermes/skills/gstack-autoplan/SKILL.md (heavy; use if ROADMAP needs full review gauntlet)
+- gstack-retro — ~/.hermes/skills/gstack-retro/SKILL.md (post-submission learnings)
+
+## Explicit non-use
+- gstack-qa — web-app loop; repo is Python/Makefile. Use qa-only mindset + make targets instead.
+- gstack-browse / open-gstack-browser — no UI; local Python only.
+- design-* skills — not user-facing UI work.
+
+## Transcript contract
+- Directory: transcripts/ (repo root)
+- One raw export per agent thread: transcripts/<phase>-<agent>-<timestamp>.md
+- Include failed paths; do not tidy. coding-agent-delegation covers tmux/PTY capture patterns.
+
+## Web search contract
+- Always: web-search-stack (Brave → DDG/scrapling). No paid Tavily default.
+- Use for pagination anti-patterns, coverage-check design, similar incident writeups.
+
+## Skill gaps (flag for skill-lifecycle)
+1. **characterquilt-campaign-audit** — No project skill for TASK.md workflow (make audit matrix,
+   paging refusal rules, roadmap-before-code gate, DECISIONS evidence format). Recommend
+   project-local `.agents/skills/campaign-audit/SKILL.md` after this run.
+2. **python-makefile-qa** — gstack-qa is web-centric; no Hermes skill for Makefile harness
+   (`demo`/`verify`/`audit` reporting gates). Extend policy-pipeline-testing or add thin wrapper.
+3. **multi-agent-transcript-capture** — coding-agent-delegation covers CLI agents; no canonical
+   Cursor subagent transcript export skill. Add worker recipe for transcripts/ folder layout.
+4. **coverage-pagination-audit** — No domain skill for API paging completeness / cursor traps.
+   Capture learnings in manager/brain after fix.
+
+## Proof gates
+- [ ] Email assignment captured (or explicit "no assignment email" with search evidence)
+- [ ] Baseline make demo/test/verify/audit output saved before edits
+- [ ] ROADMAP.md committed alone before src/ or tests/ changes
+- [ ] ISSUES.md lists defects with cause/symptom classification
+- [ ] Each fix has regression test + DECISIONS.md before/after command output
+- [ ] make audit interpretation documented (per paging shape + damaged plans)
+- [ ] transcripts/ contains per-agent raw logs

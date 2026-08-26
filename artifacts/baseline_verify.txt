@@ -1,0 +1,18 @@
+=== make verify ===
+PYTHONPATH=src python3 demo.py --list fixtures/second_list.json
+list                          : fixtures/second_list.json
+uploaded rows                 : 115
+brand kit selected on request : brand-kit-meridian-2026
+template selected on request  : template-abm-q3
+
+                                  page_size=10    page_size=25   page_size=100
+rows campaigned                            103             100              98
+deliverables                               412             400             392
+distinct company_id in plan                 98              98              98
+complete flag                             True            True            True
+
+deliverables by brand kit (page_size=25):
+  brand-kit-meridian-2026             400
+
+shipped check returned        : True
+shipped check said            : all 100 campaigned rows have the requested asset types
