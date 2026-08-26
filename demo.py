@@ -8,6 +8,7 @@ from repair_lab import (
     TargetAccountTool,
     build_campaign_plan,
     evaluate_campaign_coverage,
+    logical_company_count,
 )
 
 PAGE_SIZES = (10, 25, 100)
@@ -26,10 +27,8 @@ def _run(accounts: list[dict], request: dict, page_size: int) -> dict:
         kits[item["brand_kit_id"]] = kits.get(item["brand_kit_id"], 0) + 1
     return {
         "rows campaigned": len(plan["source_row_ids"]),
+        "logical companies": len({item["entity_key"] for item in deliverables}),
         "deliverables": len(deliverables),
-        "distinct company_id in plan": len(
-            {item["company_id"] for item in deliverables}
-        ),
         "complete flag": plan["complete"],
         "_kits": kits,
     }
@@ -47,6 +46,7 @@ def main() -> None:
 
     print(f"list                          : {args.list}")
     print(f"uploaded rows                 : {len(accounts)}")
+    print(f"logical companies in list     : {logical_company_count(accounts)}")
     print(f"brand kit selected on request : {request['brand_kit']['id']}")
     print(f"template selected on request  : {request['template']['id']}")
     print()
@@ -55,8 +55,8 @@ def main() -> None:
     print(f"{'':30}{header}")
     for field in (
         "rows campaigned",
+        "logical companies",
         "deliverables",
-        "distinct company_id in plan",
         "complete flag",
     ):
         cells = "".join(f"{str(results[s][field]):>16}" for s in PAGE_SIZES)

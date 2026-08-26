@@ -23,7 +23,12 @@ from typing import Any, Callable
 
 import repair_lab
 import sources
-from repair_lab import TargetAccountTool, build_campaign_plan
+from repair_lab import (
+    TargetAccountTool,
+    build_campaign_plan,
+    evaluate_campaign_coverage,
+    logical_company_count,
+)
 
 SHAPE_TIMEOUT_SECONDS = 20
 
@@ -66,7 +71,8 @@ def _describe(plan: dict[str, Any]) -> dict[str, Any]:
     deliverables = plan.get("deliverables", [])
     return {
         "rows": len(plan.get("source_row_ids", [])),
-        "companies": len({str(d.get("company_id")) for d in deliverables}),
+        "companies": len({str(d.get("entity_key")) for d in deliverables}),
+        "logical": plan.get("logical_company_count"),
         "deliverables": len(deliverables),
         "complete": plan.get("complete"),
     }
@@ -78,8 +84,8 @@ def paging_shapes(accounts: list[dict], request: dict) -> None:
     print("=" * 78)
     print()
     print(
-        f"{'shape':30}{'outcome':10}{'rows':>7}{'companies':>11}"
-        f"{'deliverables':>14}{'complete':>10}"
+        f"{'shape':30}{'outcome':10}{'rows':>7}{'logical':>9}"
+        f"{'deliverables':>14}{'complete':>10}  {'coverage check':>15}"
     )
 
     loaders: list[tuple[str, Any]] = [("TargetAccountTool", TargetAccountTool)]
@@ -94,35 +100,62 @@ def paging_shapes(accounts: list[dict], request: dict) -> None:
             )
         )
         if outcome != "returned":
-            print(f"{name:30}{outcome:10}{str(value)[:44]}")
+            print(f"{name:30}{outcome:10}{str(value)[:56]}")
             continue
         facts = _describe(value)
+        # Run the coverage check against the upload for whatever the reader
+        # produced, so a plan that "looks ordinary but is wrong" is visible here.
+        check_outcome, check_value = _timeboxed(
+            lambda v=value: evaluate_campaign_coverage(v, accounts)
+        )
+        if check_outcome != "returned":
+            check_render = f"<{check_outcome}: {check_value}>"
+        else:
+            check_render = str(check_value[0])
         print(
             f"{name:30}{'returned':10}{facts['rows']:>7}"
-            f"{facts['companies']:>11}{facts['deliverables']:>14}"
-            f"{str(facts['complete']):>10}"
+            f"{str(facts['logical']):>9}{facts['deliverables']:>14}"
+            f"{str(facts['complete']):>10}  {check_render:>15}"
         )
 
     print()
     print(f"uploaded rows in the list: {len(accounts)}")
+    print(f"logical companies in the list: {logical_company_count(accounts)}")
     print()
+
+
+def _logical_key(item: dict[str, Any]) -> str:
+    """Same identity the coverage check uses.
+
+    Blank / None ``company_id`` is not one company. Grouping damaged copies on
+    ``company_id`` fused every unresolved row into ``""`` and made the section B
+    labels lie (40 deleted vs 45 missing; one company twice vs eight copies of
+    each blank-id row).
+    """
+    key = item.get("entity_key")
+    if key:
+        return str(key)
+    company_id = item.get("company_id")
+    if company_id is not None and str(company_id).strip() != "":
+        return f"company:{company_id}"
+    return f"row:{item.get('source_row_id') or item.get('id')}"
 
 
 def _damaged_copies(plan: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
     """Four plans that are each wrong in a way a customer would notice."""
     deliverables = plan.get("deliverables", [])
-    companies = sorted({str(d.get("company_id")) for d in deliverables})
+    companies = sorted({_logical_key(d) for d in deliverables})
 
     dropped = set(companies[: max(len(companies) // 5, 1)])
     missing = [
-        d for d in deliverables if str(d.get("company_id")) not in dropped
+        d for d in deliverables if _logical_key(d) not in dropped
     ]
 
     duplicated = list(deliverables)
     if companies:
         first = companies[0]
         duplicated += [
-            dict(d) for d in deliverables if str(d.get("company_id")) == first
+            dict(d) for d in deliverables if _logical_key(d) == first
         ]
 
     rekitted = [dict(d) for d in deliverables]
@@ -133,7 +166,7 @@ def _damaged_copies(plan: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
     if companies:
         target = companies[-1]
         for index, item in enumerate(short):
-            if str(item.get("company_id")) == target:
+            if _logical_key(item) == target:
                 short = short[:index] + short[index + 1 :]
                 break
 
