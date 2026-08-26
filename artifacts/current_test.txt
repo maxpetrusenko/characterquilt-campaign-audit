@@ -4,6 +4,8 @@ test_every_deliverable_traces_to_an_uploaded_row (test_campaign_audit.BuildAndCh
 test_no_company_campaigned_more_than_once (test_campaign_audit.BuildAndCheckTests.test_no_company_campaigned_more_than_once) ... ok
 test_second_plan_is_covered_and_complete (test_campaign_audit.BuildAndCheckTests.test_second_plan_is_covered_and_complete) ... ok
 test_target_plan_is_covered_and_complete (test_campaign_audit.BuildAndCheckTests.test_target_plan_is_covered_and_complete) ... ok
+test_audit_harness_mutates_one_logical_company_not_blank_id_bucket (test_campaign_audit.CheckDiscriminationTests.test_audit_harness_mutates_one_logical_company_not_blank_id_bucket)
+Section B must group on entity_key. company_id '' is six companies. ... ok
 test_clean_passes (test_campaign_audit.CheckDiscriminationTests.test_clean_passes) ... ok
 test_company_short_an_asset_rejected (test_campaign_audit.CheckDiscriminationTests.test_company_short_an_asset_rejected) ... ok
 test_deleted_companies_rejected (test_campaign_audit.CheckDiscriminationTests.test_deleted_companies_rejected) ... ok
@@ -17,68 +19,14 @@ test_target_is_209 (test_campaign_audit.LogicalCompanyCountTests.test_target_is_
 test_target_answers_do_not_depend_on_page_size (test_campaign_audit.PageSizeInvarianceTests.test_target_answers_do_not_depend_on_page_size) ... ok
 test_cycling_pager_refused (test_campaign_audit.PagingShapeVerdictTests.test_cycling_pager_refused) ... ok
 test_normal_pager_handled (test_campaign_audit.PagingShapeVerdictTests.test_normal_pager_handled) ... ok
-test_reordering_pager_rejected_by_check (test_campaign_audit.PagingShapeVerdictTests.test_reordering_pager_rejected_by_check) ... ERROR
+test_reordering_pager_refused (test_campaign_audit.PagingShapeVerdictTests.test_reordering_pager_refused) ... ok
 test_replaying_pager_handled_by_dedup (test_campaign_audit.PagingShapeVerdictTests.test_replaying_pager_handled_by_dedup) ... ok
-test_silently_short_pager_rejected_by_check (test_campaign_audit.PagingShapeVerdictTests.test_silently_short_pager_rejected_by_check) ... ok
+test_silently_short_pager_not_marked_complete (test_campaign_audit.PagingShapeVerdictTests.test_silently_short_pager_not_marked_complete) ... ok
 test_stalling_pager_refused (test_campaign_audit.PagingShapeVerdictTests.test_stalling_pager_refused) ... ok
 test_truncated_without_cursor_refused (test_campaign_audit.PagingShapeVerdictTests.test_truncated_without_cursor_refused) ... ok
-test_clean_plan_passes (test_coverage.CoverageCheckTests.test_clean_plan_passes) ... ok
-test_rejects_duplicate_asset_type (test_coverage.CoverageCheckTests.test_rejects_duplicate_asset_type) ... ok
-test_rejects_duplicate_company (test_coverage.CoverageCheckTests.test_rejects_duplicate_company) ... ok
-test_rejects_false_complete_flag (test_coverage.CoverageCheckTests.test_rejects_false_complete_flag) ... ok
-test_rejects_missing_asset (test_coverage.CoverageCheckTests.test_rejects_missing_asset) ... ok
-test_rejects_trimmed_missing_companies (test_coverage.CoverageCheckTests.test_rejects_trimmed_missing_companies) ... ok
-test_rejects_untraceable_source_row (test_coverage.CoverageCheckTests.test_rejects_untraceable_source_row) ... ok
-test_rejects_wrong_brand_kit (test_coverage.CoverageCheckTests.test_rejects_wrong_brand_kit) ... ok
-test_rejects_wrong_template (test_coverage.CoverageCheckTests.test_rejects_wrong_template) ... ok
-test_unresolved_row_is_required_in_coverage (test_coverage.CoverageCheckTests.test_unresolved_row_is_required_in_coverage) ... ok
-test_dedupes_duplicate_company_across_page_boundary (test_identity.DedupTests.test_dedupes_duplicate_company_across_page_boundary) ... ok
-test_page_size_does_not_change_logical_count (test_identity.DedupTests.test_page_size_does_not_change_logical_count) ... ok
-test_unresolved_rows_are_campaigned (test_identity.DedupTests.test_unresolved_rows_are_campaigned) ... ERROR
-test_null_and_blank_ids_stay_distinct (test_identity.EntityKeyTests.test_null_and_blank_ids_stay_distinct) ... ok
-test_same_company_id_different_names_is_one_company (test_identity.EntityKeyTests.test_same_company_id_different_names_is_one_company) ... ok
-test_usable_company_id_is_the_key (test_identity.EntityKeyTests.test_usable_company_id_is_the_key) ... ok
-test_second_list_is_a_different_shape (test_identity.FixtureListShapeTests.test_second_list_is_a_different_shape) ... ok
-test_target_list_logical_count_matches_identity_rule (test_identity.FixtureListShapeTests.test_target_list_logical_count_matches_identity_rule) ... ok
-test_request_brand_kit_wins_over_saved_preference (test_pagination.BrandKitTests.test_request_brand_kit_wins_over_saved_preference) ... ok
-test_cycling_loader_is_refused (test_pagination.PaginationShapeTests.test_cycling_loader_is_refused) ... ok
-test_honest_loader_covers_the_upload (test_pagination.PaginationShapeTests.test_honest_loader_covers_the_upload) ... ok
-test_reordering_loader_is_refused (test_pagination.PaginationShapeTests.test_reordering_loader_is_refused) ... ok
-test_replaying_loader_is_handled (test_pagination.PaginationShapeTests.test_replaying_loader_is_handled) ... ok
-test_silently_short_read_fails_coverage (test_pagination.PaginationShapeTests.test_silently_short_read_fails_coverage) ... ok
-test_stalling_loader_is_refused (test_pagination.PaginationShapeTests.test_stalling_loader_is_refused) ... ok
-test_truncated_without_cursor_is_refused (test_pagination.PaginationShapeTests.test_truncated_without_cursor_is_refused) ... ok
 test_supplied_evaluator_accepts_the_published_plan (test_visible.SuppliedEvaluatorSmokeTest.test_supplied_evaluator_accepts_the_published_plan) ... ok
 
-======================================================================
-ERROR: test_reordering_pager_rejected_by_check (test_campaign_audit.PagingShapeVerdictTests.test_reordering_pager_rejected_by_check)
 ----------------------------------------------------------------------
-Traceback (most recent call last):
-  File "/Users/maxpetrusenko/Desktop/01-campaign-audit-v4/tests/test_campaign_audit.py", line 213, in test_reordering_pager_rejected_by_check
-    plan = _plan(TARGET, sources.ReorderingLoader)
-  File "/Users/maxpetrusenko/Desktop/01-campaign-audit-v4/tests/test_campaign_audit.py", line 38, in _plan
-    return build_campaign_plan(
-        loader(accounts),
-    ...<2 lines>...
-        page_size=page_size,
-    )
-  File "/Users/maxpetrusenko/Desktop/01-campaign-audit-v4/src/repair_lab.py", line 204, in build_campaign_plan
-    raise CampaignReadUnverifiableError(
-    ...<2 lines>...
-    )
-repair_lab.CampaignReadUnverifiableError: page mixed new source rows with rows already seen; snapshot moved
+Ran 25 tests in 0.018s
 
-======================================================================
-ERROR: test_unresolved_rows_are_campaigned (test_identity.DedupTests.test_unresolved_rows_are_campaigned)
-----------------------------------------------------------------------
-Traceback (most recent call last):
-  File "/Users/maxpetrusenko/Desktop/01-campaign-audit-v4/tests/test_identity.py", line 92, in test_unresolved_rows_are_campaigned
-    plan["unresolved_source_row_ids"],
-    ~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-KeyError: 'unresolved_source_row_ids'
-
-----------------------------------------------------------------------
-Ran 50 tests in 0.019s
-
-FAILED (errors=2)
-make: *** [test] Error 1
+OK

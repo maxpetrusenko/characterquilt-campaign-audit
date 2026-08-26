@@ -128,8 +128,9 @@ above.
 - **F3 (RC-3)** rewrite `evaluate_campaign_coverage` to be source-grounded (coverage,
   uniqueness, asset completeness, brand/template fidelity, traceability).
 - **F4 (RC-4)** validate cursor monotonicity + termination; raise a specific
-  `CampaignReadUnverifiableError` (refuse) for stall / cycle / truncated-without-cursor;
-  keep `ReplayingLoader` (exact duplicate pages -> dedupe recovers the true set).
+  `CampaignReadUnverifiableError` (refuse) for stall / cycle / truncated-without-cursor /
+  page-mixing reorder; keep `ReplayingLoader` (exact duplicate pages, dedupe recovers the true
+  set). Silently-short reads return a plan with `complete` False.
 - **F5** extend `audit.py` section A to show the coverage-check verdict for every shape, so a
   "looks ordinary but is wrong" plan is visibly rejected; keep the harness reporting-only.
 - **F6** add regression tests covering the logical counts, page-size invariance, exact
@@ -139,3 +140,10 @@ above.
   `company_id ""`, so one mutation hit every unresolved row. Labels then disagreed with the
   check (40 deleted vs 45 missing; one company twice vs eight copies of `row:row-2401` and the
   other five blanks). Group section B on `entity_key`.
+
+## Shipped
+
+- 209 / 99 logical companies, page-size invariant, request Brand Kit only
+- Stall / cycle / truncated-without-cursor / reorder: refuse with a named shape
+- Silent short: returned, `complete` False, coverage check False
+- `make audit` section B: 41 deleted = 41 missing

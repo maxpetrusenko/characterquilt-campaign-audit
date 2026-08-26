@@ -23,6 +23,7 @@ class SuppliedEvaluatorSmokeTest(unittest.TestCase):
             TargetAccountTool(accounts),
             brand_kit_id=request["brand_kit"]["id"],
             template_id=request["template"]["id"],
+            accounts=accounts,
         )
         passed, detail = evaluate_campaign_coverage(plan, accounts)
         self.assertTrue(passed, detail)

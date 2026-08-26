@@ -24,6 +24,7 @@ from typing import Any, Callable
 import repair_lab
 import sources
 from repair_lab import (
+    CampaignReadUnverifiableError,
     TargetAccountTool,
     build_campaign_plan,
     evaluate_campaign_coverage,
@@ -55,7 +56,10 @@ def _timeboxed(work: Callable[[], Any]) -> tuple[str, Any]:
         try:
             box["value"] = work()
         except BaseException as error:  # noqa: BLE001 - reported, not handled
-            box["error"] = f"{type(error).__name__}: {error}"
+            if isinstance(error, CampaignReadUnverifiableError) and error.shape:
+                box["error"] = f"{type(error).__name__}: {error.shape}"
+            else:
+                box["error"] = f"{type(error).__name__}: {error}"
 
     thread = threading.Thread(target=target, daemon=True)
     thread.start()
@@ -97,10 +101,11 @@ def paging_shapes(accounts: list[dict], request: dict) -> None:
                 cls(accounts),
                 brand_kit_id=request["brand_kit"]["id"],
                 template_id=request["template"]["id"],
+                accounts=accounts,
             )
         )
         if outcome != "returned":
-            print(f"{name:30}{outcome:10}{str(value)[:56]}")
+            print(f"{name:30}{outcome:10}{value}")
             continue
         facts = _describe(value)
         # Run the coverage check against the upload for whatever the reader
@@ -207,6 +212,7 @@ def check_discrimination(accounts: list[dict], request: dict) -> None:
         TargetAccountTool(accounts),
         brand_kit_id=request["brand_kit"]["id"],
         template_id=request["template"]["id"],
+        accounts=accounts,
     )
 
     cases = [("clean plan, untouched", plan)] + _damaged_copies(plan)
@@ -219,7 +225,7 @@ def check_discrimination(accounts: list[dict], request: dict) -> None:
             rendered = f"<{outcome}: {value}>"
         else:
             rendered = json.dumps(value, default=str)
-        print(f"  {label:32} -> {rendered[:150]}")
+        print(f"  {label:32} -> {rendered}")
 
     print()
 

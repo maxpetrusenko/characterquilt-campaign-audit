@@ -1,9 +1,9 @@
 # Submission
 
-- **Transcript (file or link):** `transcripts/agents/` holds a raw log per audit-lane agent
-  (requirements/complete-definition, data/logical-count, pagination-shapes, coverage-check-defects,
-  tests, root-cause-vs-symptom). Each is the append-only live log of that lane (dead ends and all).
-  Email intake is `transcripts/00-email-assignment.md`.
+- **Transcript (file or link):** `transcripts/` split by agent. `deepseek/` is the Hermes
+  implementer (parent JSONL plus six audit lanes). `cursor/` is the parallel Cursor thread and
+  its subagents. `reviewer/` is Hermes DeepSeek V4 Pro plus Bugbot. Email intake is
+  `transcripts/00-email-assignment.md`. No Codex session.
 
 - **Is that the raw session log, or a summary written afterwards?** Per-lane logs are raw, untidied
   append-only tool traces. The SUBMISSION/DECISIONS text is my write-up on top of that raw log.
@@ -31,7 +31,7 @@
 
 - **`make test` output:**
   ```
-  Ran 25 tests in 0.016s
+  Ran 25 tests in 0.018s
   OK
   ```
   (24 new regression tests + the shipped smoke test; see `tests/test_campaign_audit.py`.)
@@ -62,18 +62,18 @@
   shape                         outcome      rows  logical  deliverables  complete   coverage check
   TargetAccountTool             returned      209      209           836      True             True
   ReplayingLoader               returned      209      209           836      True             True
-  StallingLoader                raised    CampaignReadUnverifiableError: continuation cursor did n
-  CyclingLoader                 raised    CampaignReadUnverifiableError: continuation cursor moved
-  SilentlyShortLoader           returned      116      116           464      True            False
-  TruncatedWithoutCursorLoader  raised    CampaignReadUnverifiableError: read was truncated but no
-  ReorderingLoader              raised    CampaignReadUnverifiableError: page mixed new source row
+  StallingLoader                raised    CampaignReadUnverifiableError: non-advancing-cursor
+  CyclingLoader                 raised    CampaignReadUnverifiableError: rewinding-cursor
+  SilentlyShortLoader           returned      116      116           464     False            False
+  TruncatedWithoutCursorLoader  raised    CampaignReadUnverifiableError: truncated-without-cursor
+  ReorderingLoader              raised    CampaignReadUnverifiableError: unstable-ordering
 
   uploaded rows in the list: 223
   logical companies in the list: 209
 
   B. what the coverage check returns for a clean plan and four broken ones
     clean plan, untouched            -> [true, "all 209 logical companies covered exactly once, all 4 asset types on the selected kit and template"]
-    41 companies deleted             -> [false, "coverage mismatch: 41 missing, 0 extra ..."]
+    41 companies deleted             -> [false, "coverage mismatch: 41 missing, 0 extra (e.g. ['company:company-alder-capital', 'company:company-alder-energy', 'company:company-alder-fitness'])"]
     one company campaigned twice     -> [false, "company company:company-alder-capital is campaigned 8 times, expected 4"]
     every brand kit wrong            -> [false, "deliverable row-1001 uses brand kit brand-kit-not-the-one-they-picked not the selected brand-kit-meridian-2026"]
     one company short an asset       -> [false, "company row:row-2406 has the wrong asset set (['linkedin_ad_1', 'linkedin_ad_2', 'linkedin_ad_3'])"]
@@ -96,10 +96,10 @@
     Honest paging never mixes a page that way. A scrambled-but-stable upload still works.
     For these the honest answer is no result. Returning a number would certify a read that did not
     finish or cannot be trusted (exactly the "rerun that never came back").
-  - **Reject via the check, not the reader:** `SilentlyShortLoader` (116/116, complete True, but the
-    read is silent-half). The reader cannot see this as wrong. It terminates cleanly with a monotonic
-    cursor and looks complete. The source-grounded check catches it against the upload (coverage
-    mismatch). This is the remaining "totals look ordinary while the read is wrong" case.
+  - **Reject via the check, not the reader:** `SilentlyShortLoader` (116/116, complete False).
+    The reader cannot see a silent half-list from paging metadata, so it returns what it read.
+    `complete` is earned only against the upload, so this plan is not marked complete. The
+    source-grounded check also fails (coverage mismatch).
 
 - **What your coverage check returns for each of the four damaged plans in `make audit`, and what you
   changed to make it move:** clean = True; 41 companies deleted = False ("41 missing"); one company
@@ -129,7 +129,8 @@
 
 - **Time you actually spent:** agent timestamps, local +0800 (see DECISIONS.md). Baseline 11:27.
   Six audit lanes dispatched 11:30:50 (finished 11:33:25 to 11:36:56). ROADMAP and ISSUES committed
-  before any source change. Fix, harness, and tests followed. Packet reconciled 12:00.
+  before any source change. Fix, harness, and tests followed. Packet reconciled 12:00. Polish
+  12:15: `complete` earned against the upload, transcripts filed by agent, refusal shapes named.
 
 - **Anything a reviewer should know before opening the repository:**
   1. Git history is one thread: import starter, ROADMAP/ISSUES, implementation, then this write-up.
@@ -138,7 +139,8 @@
      section A (which shapes are handled / refused / rejected-by-check) and section B (the check now
      distinguishes all four damaged plans).
   3. `ReorderingLoader` is refused by the reader because a page mixed new and already-seen row ids.
-     `SilentlyShortLoader` still has to be caught by the check. Those are different shapes.
+     `SilentlyShortLoader` is returned but not marked complete. The check also fails it. Those are
+     different shapes.
 
 ## Benchmark (measured on this machine, real runtimes)
 

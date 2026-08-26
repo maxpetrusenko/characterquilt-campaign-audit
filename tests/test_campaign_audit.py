@@ -40,6 +40,7 @@ def _plan(
         brand_kit_id=REQUEST["brand_kit"]["id"],
         template_id=REQUEST["template"]["id"],
         page_size=page_size,
+        accounts=accounts,
     )
 
 
@@ -68,6 +69,7 @@ class BuildAndCheckTests(unittest.TestCase):
         plan = _plan(TARGET)
         self.assertEqual(plan["logical_company_count"], 209)
         self.assertEqual(len(plan["deliverables"]), 836)
+        self.assertTrue(plan["complete"])
         passed, detail = evaluate_campaign_coverage(plan, TARGET)
         self.assertTrue(passed, detail)
 
@@ -75,6 +77,7 @@ class BuildAndCheckTests(unittest.TestCase):
         plan = _plan(SECOND)
         self.assertEqual(plan["logical_company_count"], 99)
         self.assertEqual(len(plan["deliverables"]), 396)
+        self.assertTrue(plan["complete"])
         passed, detail = evaluate_campaign_coverage(plan, SECOND)
         self.assertTrue(passed, detail)
 
@@ -239,8 +242,9 @@ class PagingShapeVerdictTests(unittest.TestCase):
         with self.assertRaises(CampaignReadUnverifiableError):
             _plan(TARGET, sources.TruncatedWithoutCursorLoader)
 
-    def test_silently_short_pager_rejected_by_check(self) -> None:
+    def test_silently_short_pager_not_marked_complete(self) -> None:
         plan = _plan(TARGET, sources.SilentlyShortLoader)
+        self.assertFalse(plan["complete"])
         passed, detail = evaluate_campaign_coverage(plan, TARGET)
         self.assertFalse(passed, detail)
         self.assertIn("coverage mismatch", detail)

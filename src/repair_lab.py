@@ -33,7 +33,7 @@ class CampaignReadUnverifiableError(RuntimeError):
 
     This is a deliberate refusal to publish a result rather than a number that
     looks plausible but cannot be trusted. ``shape`` names the paging behaviour
-    that made the read unverifiable (e.g. "non-advancing cursor").
+    that made the read unverifiable (e.g. ``non-advancing-cursor``).
     """
 
     def __init__(self, message: str, *, shape: str | None = None) -> None:
@@ -163,12 +163,70 @@ def _next_offset(page: ToolPage, *, max_requested: int) -> int:
     return offset
 
 
+def _campaign_matches_upload(
+    plan: dict[str, Any],
+    accounts: list[dict[str, Any]],
+) -> tuple[bool, str]:
+    """Whether deliverables match the upload. Ignores ``plan["complete"]``."""
+    expected = {entity_key(account) for account in accounts}
+    observed: dict[str, list[dict[str, Any]]] = {}
+    for item in plan.get("deliverables", []):
+        observed.setdefault(str(item["entity_key"]), []).append(item)
+
+    observed_keys = set(observed)
+    missing = expected - observed_keys
+    extra = observed_keys - expected
+    if missing or extra:
+        detail = f"coverage mismatch: {len(missing)} missing, {len(extra)} extra"
+        if missing:
+            detail += f" (e.g. {sorted(missing)[:3]})"
+        return False, detail
+
+    required = set(REQUIRED_ASSET_TYPES)
+    for key in sorted(expected):
+        items = observed[key]
+        types = {str(item.get("asset_type")) for item in items}
+        if types != required:
+            return False, f"company {key} has the wrong asset set ({sorted(types)})"
+        if len(items) != len(required):
+            return False, (
+                f"company {key} is campaigned {len(items)} times, "
+                f"expected {len(required)}"
+            )
+
+    selected_kit = str(plan.get("selected_brand_kit_id", ""))
+    selected_template = str(plan.get("selected_template_id", ""))
+    upload_ids = {str(account["id"]) for account in accounts}
+    for item in plan.get("deliverables", []):
+        if str(item.get("brand_kit_id")) != selected_kit:
+            return False, (
+                f"deliverable {item.get('source_row_id')} uses brand kit "
+                f"{item.get('brand_kit_id')} not the selected {selected_kit}"
+            )
+        if str(item.get("template_id")) != selected_template:
+            return False, (
+                f"deliverable {item.get('source_row_id')} uses template "
+                f"{item.get('template_id')} not the selected {selected_template}"
+            )
+        if str(item.get("source_row_id")) not in upload_ids:
+            return False, (
+                f"deliverable {item.get('source_row_id')} does not trace to an "
+                f"uploaded row"
+            )
+
+    return True, (
+        f"all {len(observed)} logical companies covered exactly once, all "
+        f"{len(required)} asset types on the selected kit and template"
+    )
+
+
 def build_campaign_plan(
     tool: AccountPageLoader,
     *,
     brand_kit_id: str,
     template_id: str,
     page_size: int = 25,
+    accounts: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Read the uploaded list and build a campaign plan.
 
@@ -177,6 +235,10 @@ def build_campaign_plan(
     with a verified read, or raises ``CampaignReadUnverifiableError`` because the
     list cannot be read completely. It never returns a number for a read it
     cannot verify.
+
+    ``complete`` is earned against the upload when ``accounts`` is passed. A
+    pager that ends cleanly on a silent-short list is returned, but not marked
+    complete. Without ``accounts``, ``complete`` stays False.
 
     A pager that hands back the same position more than twice in a row (allowing
     one benign replay) is a stall and is also refused.
@@ -228,18 +290,22 @@ def build_campaign_plan(
                 shape="non-advancing-cursor",
             )
 
-    return {
+    plan = {
         "source_row_ids": [str(row["id"]) for row in rows],
         "deliverables": _make_deliverables(
             rows,
             brand_kit_id=brand_kit_id,
             template_id=template_id,
         ),
-        "complete": True,
+        "complete": False,
         "logical_company_count": len(rows),
         "selected_brand_kit_id": str(brand_kit_id),
         "selected_template_id": str(template_id),
     }
+    if accounts is not None:
+        matched, _ = _campaign_matches_upload(plan, accounts)
+        plan["complete"] = matched
+    return plan
 
 
 def evaluate_campaign_coverage(
@@ -251,64 +317,17 @@ def evaluate_campaign_coverage(
     The check derives the logical-company set from the upload (ground truth) and
     asserts the plan covers exactly those companies, each exactly once, each with
     all required asset types, each on the selected brand kit and template, with a
-    traceable ``source_row_id``. It also requires the read to have been verified
-    (``complete`` is True, which the builder only sets on a clean read).
+    traceable ``source_row_id``. Coverage is checked first so a silent-short plan
+    reports the missing companies. A plan that matches the upload but did not
+    earn ``complete`` still fails.
 
     This is what makes the check able to see the defects the customer flagged:
     a duplicate company, a wrong brand kit, a missing company, or a plan built
-    from a silently-short or reordered read all fail here.
+    from a silently-short read all fail here.
     """
+    matched, detail = _campaign_matches_upload(plan, accounts)
+    if not matched:
+        return False, detail
     if plan.get("complete") is not True:
         return False, "campaign did not declare a verified complete read"
-
-    expected = {entity_key(account) for account in accounts}
-    observed: dict[str, list[dict[str, Any]]] = {}
-    for item in plan.get("deliverables", []):
-        observed.setdefault(str(item["entity_key"]), []).append(item)
-
-    observed_keys = set(observed)
-
-    missing = expected - observed_keys
-    extra = observed_keys - expected
-    if missing or extra:
-        detail = f"coverage mismatch: {len(missing)} missing, {len(extra)} extra"
-        if missing:
-            detail += f" (e.g. {sorted(missing)[:3]})"
-        return False, detail
-
-    required = set(REQUIRED_ASSET_TYPES)
-    for key in sorted(expected):
-        items = observed[key]
-        types = {str(item.get("asset_type")) for item in items}
-        if types != required:
-            return False, f"company {key} has the wrong asset set ({sorted(types)})"
-        if len(items) != len(required):
-            return False, (
-                f"company {key} is campaigned {len(items)} times, "
-                f"expected {len(required)}"
-            )
-
-    selected_kit = str(plan.get("selected_brand_kit_id", ""))
-    selected_template = str(plan.get("selected_template_id", ""))
-    upload_ids = {str(account["id"]) for account in accounts}
-    for item in plan.get("deliverables", []):
-        if str(item.get("brand_kit_id")) != selected_kit:
-            return False, (
-                f"deliverable {item.get('source_row_id')} uses brand kit "
-                f"{item.get('brand_kit_id')} not the selected {selected_kit}"
-            )
-        if str(item.get("template_id")) != selected_template:
-            return False, (
-                f"deliverable {item.get('source_row_id')} uses template "
-                f"{item.get('template_id')} not the selected {selected_template}"
-            )
-        if str(item.get("source_row_id")) not in upload_ids:
-            return False, (
-                f"deliverable {item.get('source_row_id')} does not trace to an "
-                f"uploaded row"
-            )
-
-    return True, (
-        f"all {len(observed)} logical companies covered exactly once, all "
-        f"{len(required)} asset types on the selected kit and template"
-    )
+    return True, detail

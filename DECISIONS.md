@@ -6,7 +6,8 @@
     11:36:56.
   - ROADMAP and ISSUES committed as their own commit before any `src/` or `tests/` change.
   - Then the implementation, harness, tests, and this write-up. Packet reconciled 12:00 so git
-    history is one thread and `make audit` in this file matches the live run.
+    history is one thread. 12:15 polish: `complete` earned against the upload, transcripts filed
+    by agent, `make audit` prints named refusal shapes.
 
 - **How many logical companies this upload represents, and why that number and not a neighbour:**
   `target_accounts.json` = **209**. `second_list.json` = **99**.
@@ -24,7 +25,8 @@
 - **What changed between your roadmap and what you shipped:** ROADMAP slices 1-4 shipped as planned.
   Classification: the reader refuses stall, cycle, truncated-without-cursor, and `ReorderingLoader`
   (a page mixed new row ids with ids already seen). `SilentlyShortLoader` still terminates cleanly,
-  so the source-grounded check rejects it. Page-mixing is not an id-order heuristic. The six
+  so the plan is returned, but `complete` is earned only against the upload. A silent-short list is
+  not marked complete. Page-mixing is not an id-order heuristic. The six
   company-id-less rows sit at indices 12/37/61/98/149/202, so sorting on row id would refuse a
   correct scrambled upload.
 
@@ -35,20 +37,20 @@
   tied precisely to the customer's complaints. On the "looks ordinary but is wrong" shapes I
   reconciled two views: the reader now refuses `ReorderingLoader` when a page mixes rows already
   seen with brand-new rows (the source's ordering is not stable across pages), and the
-  source-grounded **check** rejects `SilentlyShortLoader` (which terminates cleanly and looks
-  complete). A naive id-order detector was specifically avoided: the real fixture row-ids are not
-  globally increasing (the 6 company-id-less rows sit at indices 12/37/61/98/149/202), so an
-  id-order heuristic would wrongly refuse a correct upload. The page-mixing detector is robust to
-  that.
+  source-grounded check rejects `SilentlyShortLoader`. That pager terminates cleanly, so the
+  plan is returned, but `complete` is earned only against the upload. It is not marked complete.
+  A naive id-order detector was specifically avoided: the real fixture row-ids are not globally
+  increasing (the 6 company-id-less rows sit at indices 12/37/61/98/149/202), so an id-order
+  heuristic would wrongly refuse a correct upload. The page-mixing detector is robust to that.
 
 - **What your change guarantees, and what it only makes more likely:** It **guarantees** (given a
   clean pagination that terminates and a source it can compare against) that the plan covers every
   logical company in the upload exactly once, each with all four asset types, each on the selected
   brand kit and template, each traceable to a real uploaded row, and that an unverifiable read
   refuses to publish. Reordering is refused when a page mixes new and already-seen row ids.
-  Silently-short reads are caught when the check has the full upload as ground truth. If an
-  upload were so large that a page could legitimately contain a company twice, the uniqueness
-  rule would flag it, which is the conservative, correct failure.
+  Silently-short reads are returned with `complete` False, and the check fails coverage against
+  the upload. If an upload were so large that a page could legitimately contain a company twice,
+  the uniqueness rule would flag it, which is the conservative, correct failure.
 
 - **What you fixed at the cause, and what you only stopped from showing:**
   - Cause: the plan never built a global identity; it deduped per page and stringified `None`.
@@ -95,12 +97,8 @@
   shared domain) are genuinely ambiguous; I resolved them in favour of distinct accounts (two
   targets) because the upload's `company_id` is the only authoritative identity and merging on a
   shared domain would fuse distinct accounts. A reviewer might reasonably argue the opposite for
-  those four domain-twin pairs; I treat them as two each. (2) Whether refusing `SilentlyShortLoader`
-  rather than returning a rejected plan would be cleaner: the reader genuinely cannot detect it
-  (no declared total, clean termination), so returning a plan that the check then rejects is the
-  honest division of labour, but it means a "complete" flag is set on a plan the check later rejects.
-  I document this as the reader/check contract. (3) Timing data is my own estimate from the agent
-  session, not a wall-clock stopwatch.
+  those four domain-twin pairs; I treat them as two each. (2) Timing data is my own estimate from the
+  agent session, not a wall-clock stopwatch.
 
 - **Post-ship harness fix:** `_damaged_copies` in `audit.py` still grouped on `company_id` after the
   planner used `entity_key`. Blank ids share deliverable `company_id ""`, so one mutation hit every

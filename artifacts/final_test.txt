@@ -21,12 +21,12 @@ test_cycling_pager_refused (test_campaign_audit.PagingShapeVerdictTests.test_cyc
 test_normal_pager_handled (test_campaign_audit.PagingShapeVerdictTests.test_normal_pager_handled) ... ok
 test_reordering_pager_refused (test_campaign_audit.PagingShapeVerdictTests.test_reordering_pager_refused) ... ok
 test_replaying_pager_handled_by_dedup (test_campaign_audit.PagingShapeVerdictTests.test_replaying_pager_handled_by_dedup) ... ok
-test_silently_short_pager_rejected_by_check (test_campaign_audit.PagingShapeVerdictTests.test_silently_short_pager_rejected_by_check) ... ok
+test_silently_short_pager_not_marked_complete (test_campaign_audit.PagingShapeVerdictTests.test_silently_short_pager_not_marked_complete) ... ok
 test_stalling_pager_refused (test_campaign_audit.PagingShapeVerdictTests.test_stalling_pager_refused) ... ok
 test_truncated_without_cursor_refused (test_campaign_audit.PagingShapeVerdictTests.test_truncated_without_cursor_refused) ... ok
 test_supplied_evaluator_accepts_the_published_plan (test_visible.SuppliedEvaluatorSmokeTest.test_supplied_evaluator_accepts_the_published_plan) ... ok
 
 ----------------------------------------------------------------------
-Ran 25 tests in 0.014s
+Ran 25 tests in 0.018s
 
 OK
